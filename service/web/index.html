@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>网页助手 · 本机对话</title>
+<link rel="stylesheet" href="/layout.css">
+<script defer src="/icons.js"></script>
+<script defer src="/safe-url.js"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<section id="gate" aria-live="polite"></section>
+<div id="shell" hidden>
+ <div id="curtain" hidden data-cmd="drawer-close"></div>
+ <aside id="rail" aria-label="对话导航"></aside>
+ <main>
+  <header id="bar"></header>
+  <div id="feed" tabindex="-1"></div>
+  <div id="dock" hidden></div>
+ </main>
+</div>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
