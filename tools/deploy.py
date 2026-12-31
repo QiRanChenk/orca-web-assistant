@@ -142,8 +142,11 @@ class Host:
             child = run('/usr/bin/pgrep', '-P', self.job()).split()
             if len(child) != 1:
                 return False
-            rows = run('/usr/sbin/lsof', '-anP', '-p', child[0], '-U', '-Ff').splitlines()
-            return len([r for r in rows if r.startswith('f')]) <= 2
+            rows = run('/usr/sbin/lsof', '-anP', '-p', child[0], '-U', '-Ffn').splitlines()
+            # Count the optional listener only if lsof identifies it by its
+            # full path. Accepted streams still prevent a switch.
+            direct = 'n' + str(self.runtime / 'direct.sock')
+            return sum(r.startswith('f') for r in rows) <= 2 + int(direct in rows)
         return True
 
     def agent_bytes(self):

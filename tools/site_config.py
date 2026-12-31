@@ -144,6 +144,18 @@ class Site:
         require(type(e['enabled']) is bool, 'external.enabled 应为 true 或 false')
         self.external = e['enabled']
         self.origin = _origin(e['origin'], 'external.origin') if self.external else ''
+        self.direct = e.get('directOrigin', '')
+        require(isinstance(self.direct, str), 'external.directOrigin 应为字符串')
+        if self.direct:
+            direct = urlsplit(_origin(self.direct, 'external.directOrigin'))
+            relay = urlsplit(self.origin)
+            require(self.external and direct.hostname not in (relay.hostname, urlsplit(self.issuer).hostname)
+                    and direct.port and direct.port not in (relay.port or 443, self.port)
+                    and self.direct == f'https://{direct.hostname}:{direct.port}'
+                    and len(direct.hostname) <= 253 and '.' in direct.hostname and not direct.hostname.rsplit('.', 1)[1].isdigit()
+                    and all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', s) for s in direct.hostname.split('.')),
+                    '直连需要启用外网，使用独立的域名和端口')
+            _port(direct.port, 'external.directOrigin')
         self.label = _text(e['launchLabel'], 'external.launchLabel')
         self.values = self._values()
 
@@ -177,6 +189,7 @@ class Site:
             'LEGACY_ROOT': _js_list(_relative(legacy['root'], 'legacy.root').split('/')),
             'LEGACY_VERSIONS': _js_list(_segment(v, 'legacy.versions') for v in legacy['versions']),
             'PUBLIC_ORIGIN': _origin(e['origin'], 'external.origin'), 'EXTERNAL_URL': self.origin and self.origin + '/',
+            'DIRECT_ORIGIN': self.direct,
             'PUBLIC_HOST': u.hostname, 'PUBLIC_AUTHORITY': u.netloc, 'PUBLIC_PORT': str(u.port or 443),
             'PUBLIC_ORIGIN_PATTERN': e['origin'].replace('.', '[.]'),
             'RELAY_NAME': _text(r['name'], 'external.relay.name'), 'RELAY_TITLE': r['name'].capitalize(),
@@ -213,7 +226,7 @@ class Site:
             if f.is_file():
                 self.file(f, target / f.relative_to(ROOT / 'service'))
         shutil.copyfile(self._brand('icons', 'icons.js'), target / 'web/icons.js')
-        release = dict(version=self.version, port=self.port, publicOrigin=self.origin, storage=self.storage['local'])
+        release = dict(version=self.version, port=self.port, publicOrigin=self.origin, directOrigin=self.direct, storage=self.storage['local'])
         (target / 'release.json').write_text(json.dumps(release, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
         bundle = target / 'web/office.js'
         if office:

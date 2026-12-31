@@ -34,8 +34,10 @@ async function jsonRequest(url,body){
  return JSON.parse(Buffer.from(data,'latin1').toString('utf8'));
 }
 class OIDC{
- constructor(config,http=jsonRequest){
+ constructor(config,http=jsonRequest,origin=ORIGIN){
   check(/^[A-Za-z0-9_-]{43}$/.test(config.subjectTag||''));
+  check(origin===ORIGIN||(profile.external&&origin&&origin===profile.directOrigin));
+  this.callback=origin+'/oidc/callback';
   this.cfg=config;this.http=http;
  }
  async begin(){
@@ -45,13 +47,13 @@ class OIDC{
      doc.issuer!==ISSUER||!doc.code_challenge_methods_supported?.includes('S256')||!doc.scopes_supported?.includes('openid'))throw Error('issuer');
   const flow={created:Date.now(),state:token(),nonce:token(),verifier:token(48),jwks:trusted(doc.jwks_uri),endpoint:trusted(doc.token_endpoint)};
   const url=new URL(trusted(doc.authorization_endpoint));
-  url.search=new URLSearchParams({client_id:this.cfg.clientId,response_type:'code',redirect_uri:CALLBACK,scope:'openid',prompt:'login',max_age:'0',nonce:flow.nonce,state:flow.state,code_challenge:digest(flow.verifier),code_challenge_method:'S256'}).toString();
+  url.search=new URLSearchParams({client_id:this.cfg.clientId,response_type:'code',redirect_uri:this.callback,scope:'openid',prompt:'login',max_age:'0',nonce:flow.nonce,state:flow.state,code_challenge:digest(flow.verifier),code_challenge_method:'S256'}).toString();
   return {flow,url:url.href};
  }
  async complete(flow,code){
   const bad=()=>{throw Error('identity')};
   if(!code||code.length>4096)bad();
-  const tok=await this.http(flow.endpoint,new URLSearchParams({client_id:this.cfg.clientId,client_secret:this.cfg.clientSecret,grant_type:'authorization_code',code,redirect_uri:CALLBACK,code_verifier:flow.verifier}));
+  const tok=await this.http(flow.endpoint,new URLSearchParams({client_id:this.cfg.clientId,client_secret:this.cfg.clientSecret,grant_type:'authorization_code',code,redirect_uri:this.callback,code_verifier:flow.verifier}));
   if(typeof tok.id_token!=='string'||!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(tok.id_token)||tok.id_token.length>65536)bad();
   const [h,p,s]=tok.id_token.split('.');
   const decode=x=>JSON.parse(Buffer.from(x,'base64url').toString('utf8'));

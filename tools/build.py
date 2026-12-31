@@ -12,6 +12,7 @@ import re
 import shutil
 import sys
 import tempfile
+from urllib.parse import urlsplit
 sys.dont_write_bytecode = True
 from site_config import (ROOT, NAME, APP, SERVICE_IN_APP, SERVICE_FILES, ConfigError, Site, node, require, run, sha, tree, tree_digest)
 
@@ -83,10 +84,52 @@ def build_plugin(site, target, bundle_tree):
     return tree(target)
 
 
+def direct_config(site):
+    """Reuse the relay's complete HTTP policy, changing only the two transports."""
+    u = urlsplit(site.direct)
+    source = (ROOT / 'external/nginx-site.conf').read_text()
+    listen = 'listen [::]:__OWA_PUBLIC_PORT__ ssl;'
+    upstream = 'proxy_pass https://127.0.0.1:__OWA_RELAY_EDGE_PORT__;'
+    require(source.count(listen) == source.count(upstream) == source.count('proxy_http_version 1.1;') == 1,
+            '请核对中转与直连的 nginx 模板')
+    start, end = source.index(upstream), source.index('proxy_http_version 1.1;')
+    require(start < end and all(line.strip().startswith('proxy_ssl_')
+                                for line in source[start:end].strip().splitlines()[1:]), '不能丢弃代理规则')
+    source = source[:start] + 'proxy_pass "http://unix:@SOCKET@";\n      ' + source[end:]
+    source = source.replace(listen, '''listen [@ADDRESS@]:__OWA_PUBLIC_PORT__ ssl sndbuf=20k;
+    ssl_certificate keys/fullchain.pem;
+    ssl_certificate_key keys/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_buffer_size 4k;''')
+    header = '''daemon off;
+worker_processes 1;
+pid nginx.pid;
+error_log /dev/null emerg;
+events { worker_connections 128; }
+http {
+  access_log off;
+  server_tokens off;
+  client_body_temp_path tmp/body;
+  proxy_temp_path tmp/proxy;
+  fastcgi_temp_path tmp/fastcgi;
+  uwsgi_temp_path tmp/uwsgi;
+  scgi_temp_path tmp/scgi;
+'''
+    return header + site.text(source, PUBLIC_HOST=u.hostname, PUBLIC_AUTHORITY=u.netloc, PUBLIC_PORT=str(u.port),
+                              PUBLIC_ORIGIN_PATTERN=site.direct.replace('.', '[.]')) + '}\n'
+
+
 def build_external(site, target):
     for name in ('relay.py', 'nginx-site.conf'):
         site.file(ROOT / 'external' / name, target / name)
     compile((target / 'relay.py').read_bytes(), 'relay.py', 'exec')
+    if site.direct:
+        for name in ('direct.py', 'decision.py'):
+            site.file(ROOT / 'external' / name, target / name)
+            compile((target / name).read_bytes(), name, 'exec')
+        conf = target / 'nginx-direct.conf.in'
+        conf.write_text(direct_config(site))
+        conf.chmod(0o600)
     return tree(target)
 
 

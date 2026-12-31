@@ -39,6 +39,7 @@
   "external": {
     "enabled": false,
     "origin": "https://assistant.example.org:5002",
+    "directOrigin": "",
     "launchLabel": "org.example.orca-web-assistant.external",
     "relay": {
       "name": "relay",

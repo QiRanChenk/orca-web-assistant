@@ -29,7 +29,7 @@
 
 - 授权方式只开 `authorization_code`，令牌格式 `JWT-Standard`，签名 `RS256`，有效期 8 小时。
 - 关闭注册、访客登录、自动登录和第三方登录。建议强制动态验证码。
-- 回调地址填 `http://127.0.0.1:47183/oidc/callback`。启用外网入口时再加 `https://你的域名:端口/oidc/callback`。
+- 回调地址填 `http://127.0.0.1:47183/oidc/callback`。启用外网入口时再加 `https://你的域名:端口/oidc/callback`。配置了 `external.directOrigin` 时在最后追加直连入口的同一路径，未启用时保留空字符串。
 - 客户端密钥至少 48 个字符。
 
 网页不接受首次注册，要先在本机绑定唯一的使用者。把下面四项写成 JSON，从标准输入传给工具：

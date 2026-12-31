@@ -18,6 +18,7 @@ function bind(role) {
   const origin = external ? release.publicOrigin : loopback;
   profile = Object.freeze({
     external, home, origin, loopback, version:release.version, host:new URL(origin).host,
+    directOrigin: external ? release.directOrigin || '' : '',
     support: external ? remote : local,
     state: external ? remoteState : localState,
     peer: external ? localState : remoteState,

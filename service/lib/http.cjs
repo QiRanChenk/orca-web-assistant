@@ -18,8 +18,10 @@ const presentation=Object.freeze({version:profile.version,entry:profile.external
 const cookie=(name,key='',ttl=0)=>name+'='+key+'; Path=/; Max-Age='+ttl+(profile.external?'; Secure':'')+'; HttpOnly; SameSite='+(name===onceCookie?'Lax':'Strict');
 const actions=new Set(['weeklyUsage','catalog','grantBots','snapshot','new','newOptions','chat','tuning','setTuning','command','openUpload','appendUpload','send','replay','redo','item','guard','file','chatFile','prepare','deliverReply','checkAnswer']);
 const secured={'Content-Security-Policy':csp,'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), display-capture=(), publickey-credentials-create=(), publickey-credentials-get=()','Referrer-Policy':'no-referrer','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'no-store, private','Pragma':'no-cache','X-DNS-Prefetch-Control':'off'};
-function serve({bridge,files,identity}){
- const ledger=new ReplyBook(files.base),sessions=new Map();let requests=0;
+function serve({bridge,files,identity,origin=ORIGIN,load={requests:0}}){
+ check(origin===ORIGIN||(profile.external&&origin&&origin===profile.directOrigin));
+ const host=new URL(origin).host;
+ const ledger=new ReplyBook(files.base),sessions=new Map();
  // Read-only sidebar data is independent of the conversation queue. Only a
  // verified owner with a restored, non-empty grant may see the two readings.
  const usageReads=new WeakSet();
@@ -58,26 +60,26 @@ function serve({bridge,files,identity}){
   const back=ticket=>{
    res.writeHead(303,{Location:ticket?'/#finish':'/#failed','Set-Cookie':[cookie(onceCookie),ticket?cookie(ticketCookie,ticket,45):cookie(ticketCookie)]});res.end()
   };
-  requests++;
+  load.requests++;
   try{
-   const h=req.headers,host=profile.host;
+   const h=req.headers;
    if(!profile.external)check(req.socket.remoteAddress==='127.0.0.1'&&!('x-orca-peer' in h));
    check(h.host===host&&req.url.startsWith('/')&&!req.url.startsWith('//')&&!h.upgrade&&!h['transfer-encoding']&&!h.expect&&
     !Object.keys(h).some(k=>/^(?:x-forwarded-|forwarded|x-real-ip|x-user|x-local-|authorization|proxy-authorization)/.test(k)));
    for(const name of ['host','origin','cookie','sec-fetch-site','x-orca-tab','x-orca-peer','content-type','content-length'])check((req.headersDistinct[name]?.length||0)<=1);
-   check(!h.origin||h.origin===ORIGIN);
-   check(requests<=24,429,'busy','本机正在处理其他请求。');
+   check(!h.origin||h.origin===origin);
+   check(load.requests<=24,429,'busy','本机正在处理其他请求。');
    if(req.method==='GET'){
     check(!Number(h['content-length']));
     if(req.url.startsWith('/oidc/callback?')&&identity.provider){
      try{
-      const ticket=await identity.callback(new URL(req.url,ORIGIN).searchParams,readCookie(req,onceCookie));return back(ticket);
+      const ticket=await identity.callback(new URL(req.url,origin).searchParams,readCookie(req,onceCookie));return back(ticket);
      }catch{return back()}
     }
     const route=routes.get(req.url);check(route,404,'missing','此地址不可用。');
     const b=fs.readFileSync(path.join(ROOT,'web',route[0]));res.writeHead(200,{'Content-Type':route[1]+'; charset=utf-8'});return res.end(b);
    }
-   check(req.method==='POST'&&req.url==='/api'&&h.origin===ORIGIN&&(!h['sec-fetch-site']||h['sec-fetch-site']==='same-origin')&&
+   check(req.method==='POST'&&req.url==='/api'&&h.origin===origin&&(!h['sec-fetch-site']||h['sec-fetch-site']==='same-origin')&&
     h['content-type']==='application/json'&&!h['transfer-encoding']&&/^[A-Za-z0-9_-]{43}$/.test(h['x-orca-tab']||''));
    const proof=h['x-orca-tab'],sid=readCookie(req,authCookie);
    const s=sessions.get(sid);
@@ -162,7 +164,7 @@ function serve({bridge,files,identity}){
     return res.end(result.data);
    }
    return pass(result);
-  }catch(e){fail(e)}finally{requests--}
+  }catch(e){fail(e)}finally{load.requests--}
  });
  machine.maxConnections=28;
  machine.on('clientError',(_e,socket)=>socket.destroy());

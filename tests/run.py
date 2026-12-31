@@ -152,8 +152,8 @@ class Runner:
                 self.step('service-' + name + '-' + role, partial(self.service_suite, name, role))
 
     def external(self):
-        for name in ('relay_loop.py',):
-            def loop():
+        for name in ('relay_loop.py', 'direct_loop.py'):
+            def loop(name=name):
                 with tempfile.TemporaryDirectory(dir='/private/tmp', prefix='owa-relay-') as d:
                     p = subprocess.run([sys.executable, '-B', TESTS / 'external' / name, d], capture_output=True, check=True, timeout=90)
                     return int(p.stdout.split()[0])

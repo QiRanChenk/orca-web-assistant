@@ -53,12 +53,15 @@ def enforce(l):
 def facts(row):
  acct,group,hours,enabled,app,enrolled,only,strict,methods,providers,grants,uris=row
  account,org=decode(acct),decode(group)
+ redirects=['http://127.0.0.1:__OWA_PORT__/oidc/callback','__OWA_PUBLIC_ORIGIN__/oidc/callback']
+ direct='__OWA_DIRECT_ORIGIN__'
+ if direct:redirects.append(direct+'/oidc/callback')
  return dict(unique_binding=True,account_inherits=not account,org_app_required=enforce(org),
   effective_app_required=enforce(account or org),remember_720h=hours==1,
   enabled=enabled==1,app_preferred=app==1,app_registered=enrolled==1,app_only=only==1,
   app_settings=strict==1,password_only=[x['name']for x in decode(methods)]==['Password'],
   no_external_providers=not decode(providers),authorization_code_only=decode(grants)==['authorization_code'],
-  exact_redirects=decode(uris)==['http://127.0.0.1:__OWA_PORT__/oidc/callback','__OWA_PUBLIC_ORIGIN__/oidc/callback'])
+  exact_redirects=decode(uris)==redirects)
 print(json.dumps(facts(rows[0])if len(rows)==1 else {'unique_binding':False}))
 """
 FIELDS=set('unique_binding account_inherits org_app_required effective_app_required remember_720h enabled app_preferred app_registered app_only app_settings password_only no_external_providers authorization_code_only exact_redirects'.split())
