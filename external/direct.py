@@ -81,7 +81,7 @@ def render(template, address, endpoint=SOCKET):
 
 
 def check_tls(address, path, digest, timeout=10):
-    """Use from an independent IPv6 host before publishing a new address."""
+    """Local use gates publication. Only an independent IPv6 host can show inbound access."""
     import hashlib
     import http.client
     import ssl
