@@ -1,4 +1,5 @@
 """通过合成收件端和真实网页核对两处入口。不载入真实附件。"""
+from loop import revoke_on
 import json,sys
 async def check_review(p,home,tag,tests,shot,wire,ok,records,errs,offsite,out,row,wait,click):
  ev,L=p.evaluate,p.locator
@@ -129,7 +130,7 @@ async def check_review(p,home,tag,tests,shot,wire,ok,records,errs,offsite,out,ro
   await shot('修改后-原题变更拦截')
   cfg();await close()
   await enter(908,True);await pick('撤权即清除');await ready('撤权即清除')
-  cfg(revoked=True);await click(send);await wait("!session&&!modal")
+  await revoke_on(p,home,'prepare');await click(send);await wait("!session&&!modal")
   ok('撤权清空且合成接收端无追加',len(await records())==3 and await ev("()=>!replyJobs.size&&!decisions.size&&!drafts.size&&!$('modal').textContent&&!$('feed').textContent&&$('shell').hidden"))
   rpc=[json.loads(x)for x in (home/'rpc.ndjson').read_text().splitlines()]
   sends=[x for x in rpc if x['method']=='agent.send']

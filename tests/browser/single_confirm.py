@@ -1,4 +1,5 @@
 """Single explicit owner activation, synthetic stores only. No production session or matter."""
+from loop import revoke_on
 import json,sys
 
 async def check_single(p,home,tag,tests,shot,wire,ok,records,errs,offsite,out,row,wait,click):
@@ -126,6 +127,6 @@ async def check_single(p,home,tag,tests,shot,wire,ok,records,errs,offsite,out,ro
  ok('返回后手动再次打开，仍保留草稿，未重发',await text.input_value()=='页面隐藏不自动投递'and await button.is_enabled() and await ev("labTrace.sends.length===3"))
  await close()
  await ready(811,'撤权时清除')
- cfg(revoked=True);await click(send);await wait('!session&&!modal')
+ await revoke_on(p,home,'prepare');await click(send);await wait('!session&&!modal')
  ok('预检前撤权清除表单和所有草稿，未追加投递',await ev("()=>!drafts.size&&!decisions.size&&!replyJobs.size&&$('shell').hidden&&labTrace.sends.length===3"))
  await finish()

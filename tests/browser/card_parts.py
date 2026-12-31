@@ -1,4 +1,5 @@
 """The same temporary 901 questionnaire through all entry points."""
+from loop import revoke_on
 import json,sys
 async def variants(p,home,tag,tests,shot,wire,ok,records,errs,offsite,out,row,wait,click,cfg,end):
  ev,L=p.evaluate,p.locator
@@ -38,7 +39,7 @@ async def variants(p,home,tag,tests,shot,wire,ok,records,errs,offsite,out,row,wa
   await wait("!!document.querySelector('#decision .warning')&&!activeFetch")
   ok('明确拒收保留输入，不提供重复投递',await text.input_value()=='纯文字答案'and await send.is_disabled()and not await records())
   cfg();await switch(809);await text.fill('撤权撤稿')
-  cfg(revoked=True);await send.click();await wait('!session&&!modal')
+  await revoke_on(p,home,'prepare');await send.click();await wait('!session&&!modal')
   ok('撤权清除所有作答及聊天草稿，无实投',await ev("()=>!replyJobs.size&&!decisions.size&&!drafts.size&&!$('feed').textContent&&$('shell').hidden") and not await records())
   return await end()
  desk='--from-office'in sys.argv

@@ -22,6 +22,13 @@ def put_config(home,text):
  # The synthetic runtime rereads this file on every login check. Replace it in
  # one step, or a check that lands mid-write sees an empty file and signs out.
  p=home/'changed.tmp';p.write_text(text);p.replace(home/'changed')
+async def revoke_on(page,home,action):
+ # Revoke exactly when this request leaves the page. Revoking before the click
+ # races with the page's own poll, which may correctly sign out first.
+ async def handler(route):
+  if (route.request.post_data_json or {}).get('action')==action:put_config(home,'{"revoked":true}')
+  await route.fallback()
+ await page.route('**/api',handler)
 def private(p,b):
  with p.open('xb')as f:f.write(b)
 def loopcert(home):
