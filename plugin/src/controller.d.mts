@@ -1,0 +1,19 @@
+import type { Snapshot } from './protocol'
+export interface Adapter {
+ acquire():{valid:()=>boolean;release:()=>void}
+ verify(signal:AbortSignal):Promise<string>
+ launch(entry:string, onLoss:()=>void):{ready():Promise<void>;check():Promise<string>;stop():Promise<void>}
+ desktop(signal:AbortSignal):Promise<Snapshot['desktop']>
+ relay(signal:AbortSignal):Promise<Snapshot['relay']>
+ probe(signal:AbortSignal):Promise<Snapshot['edge']>
+ copy(signal:AbortSignal):Promise<unknown>
+}
+export class Controller{
+ constructor(adapter:Adapter|null, publish:(s:Snapshot)=>void)
+ snapshot():Snapshot
+ boot(desired:boolean|null):void
+ control(run:boolean,before?:(s:Snapshot)=>Promise<void>):Promise<Snapshot>
+ refresh():Promise<Snapshot>
+ close():Promise<void>
+ copy():Promise<boolean>
+}

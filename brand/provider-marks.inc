@@ -1,0 +1,2 @@
+  claude:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.4 9.2a4.4 4.4 0 1 0 0 5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  codex:'<rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m7.5 9 3 3-3 3M13 15h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'

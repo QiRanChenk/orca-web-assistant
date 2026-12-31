@@ -20,3 +20,4 @@ const publicHref=raw=>{
  }catch{return ''}
 };
 if(typeof module!=='undefined')module.exports={publicHref};
+

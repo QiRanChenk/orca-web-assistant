@@ -1,0 +1,103 @@
+:host{display:block;position:relative;isolation:isolate;container:office / inline-size;min-width:0;min-height:0;overflow:hidden;background:#111628;color:#f3f5ff;text-align:left;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:0;color-scheme:dark}
+*{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;appearance:none;border:0;background:none;line-height:1.2;margin:0;padding:0;min-width:38px;min-height:38px;border-radius:9px;touch-action:manipulation}
+button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #a6dcff;outline-offset:2px}button:hover,button:focus-visible,button[aria-pressed=true]{background:#33456a;color:white}button:active{background:#46649a}
+button[disabled]{opacity:.5;cursor:default}button svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+[hidden]{display:none!important}h1,h2,h3,p{margin:0}h1{font-size:21px;font-weight:630;letter-spacing:.056em;white-space:nowrap}h2{font-size:19px}
+.shell{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+header{display:flex;gap:9px;align-items:center;z-index:4;padding:7px 15px;border-bottom:1px solid #343951;background:linear-gradient(110deg,#1c233c,#151b30 55%,#11182c);min-width:0}
+header{padding-top:calc(7px + env(safe-area-inset-top))}.spacer{flex:1}
+.inbox{padding:0 15px;border:1px solid #647394;background:#242e47;min-height:38px;font-size:16px;font-weight:570}.count{font-variant-numeric:tabular-nums;color:#aadeff;margin-left:3px}
+
+.viewport{position:relative;overflow:hidden;background:#2a1d29;isolation:isolate}
+canvas,.labels{position:absolute;inset:0;width:100%;height:100%;touch-action:pinch-zoom;user-select:none;-webkit-user-select:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}canvas:focus-visible{outline:2px solid #85b5fc;outline-offset:-4px}
+.labels{pointer-events:none;z-index:1}
+.sign{pointer-events:auto;position:absolute;top:0;left:0;transform:translate(-50%,-50%);white-space:nowrap;min-height:0;min-width:0;max-width:min(22em,26cqw);font-size:var(--sign,14px);font-weight:550;letter-spacing:.03em;padding:.39em .64em;gap:.48em;border-radius:.412em;background:#fff4dc;border:1.5px solid #4c2f2b;color:#43282a;box-shadow:0 2px 0 #4c2f2b55;transition:background .16s}
+.sign:before{content:"";position:absolute;inset:-6px}
+.sign:hover,.sign:focus-visible,.sign.chosen{background:#ffdf9c;color:#43282a}.sign span,.cut{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.swatch{width:.82em;height:.82em;border-radius:3px;background:var(--tint);box-shadow:0 0 0 1.5px #4c2f2b;flex:none}
+.sign[data-state=unknown] .swatch{background:#9b9eab}.sign[data-state=idle] .swatch{background:#fff8e8;border:3px solid var(--tint)}.sign[data-state=wait] .swatch{background:linear-gradient(to right,var(--tint) 36%,transparent 36% 64%,var(--tint) 64%)}
+.sign b{flex:none;font-weight:700;font-variant-numeric:tabular-nums;color:#2f6f69}.sign sup{font-size:.8em;color:#a5522f}.sign.room{pointer-events:none;font-size:calc(var(--sign,14px)*1.07)}.sign.boss{font-size:calc(var(--sign,14px)*1.2)}.sign.pile{background:#3f6fb0;color:#fff;padding:.36em .63em}.pile svg{width:1.15em;height:1.15em}.sign.pile:hover,.sign.pile:focus-visible{background:#2f5f9f;color:#fff}
+.notice{position:absolute;left:50%;transform:translateX(-50%);max-width:94%;padding:8px 14px;background:#161d32f5;border:1px solid #6f7590;border-radius:12px;box-shadow:0 3px 25px #130d2359;z-index:3;font-size:14px}
+.notice{top:8px;color:#ffdeaa}
+.veil{position:absolute;inset:0;background:#11162954;border-radius:0;z-index:5}
+.panel{position:absolute;right:0;top:0;bottom:0;width:min(400px,100%);z-index:6;box-shadow:-10px 0 48px #0c0c1c78;display:flex;flex-direction:column;background:#151d32;border-left:1px solid #46516f;overflow:hidden}
+.panel header{min-height:60px} .panel section{padding:15px 17px calc(21px + env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;flex:1;overflow-wrap:anywhere}
+.panel p{color:#bccce1;font-size:14px;line-height:1.7}.row{padding:16px 3px;min-height:62px;border-bottom:1px solid #34405b;display:flex;text-align:left;gap:13px;align-items:center;justify-content:flex-start;width:100%;border-radius:0}.row .lines{display:grid;flex:1;gap:6px;min-width:0;line-height:1.45}.row small{font-size:13px;color:#bbcae3}
+.row b{overflow-wrap:anywhere;font-weight:580}.row .swatch{width:14px;height:14px}.row em{color:#ffdb9b;font-size:13px;font-style:normal}.row svg{color:#9ab0d1;width:17px;height:17px}.row .sheet{width:24px;height:28px;color:#efb46e}
+.panel article{padding:15px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.72}.panel article+article{border-top:1px solid #384359}.panel h3{font-size:17px;line-height:1.5;margin-bottom:8px;font-weight:630}.panel .direct{margin:17px 0 8px;padding:7px 13px;background:#2b4878}
+.message{position:absolute;inset:0;z-index:1;display:grid;place-content:center;text-align:center;font-size:15px;line-height:1.8;padding:24px;color:#d7dff0;background:linear-gradient(150deg,#26233b,#14182b)}.message strong{font-size:22px;margin-bottom:8px;color:#ffdfb1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.panel h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-link,.sign.visitor{white-space:nowrap;color:#ffdfa8;background:#534029;border:1px solid #9d7748}
+.task-link{min-height:42px;padding-inline:12px;flex:none}
+.sign.visitor{min-height:33px;max-width:43cqw;gap:7px;z-index:2}
+.panel .receipt{color:#f2ce91}
+.panel .row em{white-space:nowrap}
+.panel .direct{min-height:42px;margin:0}
+.message .desk-fallback{min-height:46px;background:#2c559a;justify-self:center;margin-top:18px;padding-inline:18px}
+
+/* Flat page: warm paper signs, and more scene while a card is open. */
+.sign{touch-action:manipulation}
+.sign.visitor{color:#43282a;background:#ffcf6b;border:1.5px solid #4c2f2b;min-height:34px}
+.sign.chosen{z-index:2}
+.sign.soft{opacity:.2;pointer-events:none}
+@container office (max-width: 644px){
+ .sign{padding:.32em .5em;gap:.34em;border-width:1.2px}
+ /* Desk names stay inside their own bay; the number hangs off the corner. */
+ .sign[data-state]{max-width:var(--pitch,52cqw);letter-spacing:0}
+ .sign[data-state] b{position:absolute;right:-6px;top:-15px;background:#2f6f69;color:#fff8e6;border:1.2px solid #4c2f2b;border-radius:9px;padding:1px 5px;font-size:.92em;line-height:1.25}
+ .sign:before{inset:-9px -3px}
+ .sign.pile:before{inset:-4px -3px -3px}
+}
+
+header [data-act=motion]{color:#b9c6e2}header [data-act=motion][aria-pressed=true]{color:#ffdb9e}
+/* All authorised Bots, always open under the scene. */
+.roster{display:flex;flex-wrap:wrap;gap:6px;padding:7px 12px max(7px,env(safe-area-inset-bottom));background:#141a2e;border-top:1px solid #343951;max-height:min(38vh,232px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.bot{position:relative;flex:1 1 168px;max-width:260px;min-width:0;display:flex}
+.quick{width:100%;min-width:0;min-height:52px;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;padding:6px 11px;text-align:left;background:#222b43;border:1px solid #3b4460;border-radius:10px;font-size:14px;line-height:1.25}
+.quick>b{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:580}
+.quick[aria-pressed=true]{background:#5a4231;border-color:#ffcf8a;color:#fff3df}
+.quickState{display:flex;align-items:center;gap:6px;max-width:100%;color:#c3d0ea;white-space:nowrap;font-variant-numeric:tabular-nums}
+.quickState small{font-size:12.5px;overflow:hidden;text-overflow:ellipsis}.quickState em{flex:none;font-style:normal;font-weight:650;font-size:12.5px;color:#a9ecd9}.quickState .swatch{width:10px;height:10px}
+.quick[data-state=unknown] .swatch{background:#9b9eab}.quick[data-state=idle] .swatch{background:#fff8e8;border:2.5px solid var(--tint)}.quick[data-state=wait] .swatch{background:linear-gradient(to right,var(--tint) 36%,#fff8e8 36% 64%,var(--tint) 64%)}
+.bot .task-link{position:absolute;right:5px;bottom:4px;min-height:27px;min-width:0;padding:0 7px;gap:4px;font-size:12.5px;border-radius:8px}
+.bot .task-link:before{content:"";position:absolute;inset:-9px -5px -5px}.bot .task-link svg{width:14px;height:14px}
+.bot:has(.task-link) .quickState{padding-right:74px}
+@container office (max-width: 644px){
+ header{gap:5px;padding-inline:9px;min-height:54px}h1{font-size:19px}.inbox{font-size:15px;padding:0 11px;min-height:41px}
+ .roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 7px max(6px,env(safe-area-inset-bottom));gap:5px;max-height:min(38vh,310px)}
+ .bot{max-width:none}.quick{padding:5px 7px;min-height:54px;font-size:13px}.quickState{gap:4px}.quickState small,.quickState em{font-size:11.5px}
+ .bot .task-link{right:3px;bottom:3px;padding:0 5px;font-size:11px;min-height:25px}.bot .task-link .word{display:none}.bot .task-link svg{width:13px;height:13px}.bot:has(.task-link) .quickState{padding-right:31px}
+ .panel{width:100%;border:0}
+}
+@container office (max-width: 375px){.quick{font-size:12.2px;padding-inline:5px}.quickState small{font-size:11px}}
+/* Keyboard open or a phone on its side: one swipeable line. */
+@media(max-height:500px){.roster{display:flex;flex-wrap:nowrap;overflow:auto hidden}.bot{flex:0 0 138px}}
+
+/* 工位牌上的三种数量。需要你用实底，进行中和组员用浅底。 */
+.sign[data-state]{overflow:visible}
+.sign .tally{position:absolute;left:50%;bottom:calc(100% - .34em);transform:translateX(-50%);display:flex;gap:.28em;overflow:visible;font-size:.86em;line-height:1.3;letter-spacing:0;font-variant-numeric:tabular-nums}
+.sign .tally>*{flex:none;font-style:normal;white-space:nowrap;border:1.5px solid #4c2f2b;border-radius:.8em;padding:.08em .56em;position:static}
+.sign .tally .need{background:#d93a2b;color:#fff;font-weight:750;box-shadow:0 0 0 2px #ffd9a0,0 2px 5px #4c2f2b66}
+.sign .tally .doing{background:#d5efe3;color:#1f5b55;font-weight:650}
+.sign .tally .team{background:#fff4dc;color:#5b4033;font-weight:600}
+.sign.waiting{border-color:#a82c20;background:#ffe9c9}
+.bot .task-link{background:#d93a2b;border-color:#ff9c7d;color:#fff;font-weight:680}
+.bot .task-link:hover,.bot .task-link:focus-visible{background:#b92d20;color:#fff}
+.count:not(:empty):not([data-none]){background:#d93a2b;color:#fff;border-radius:9px;padding:2px 7px;font-size:13px}
+/* 收件盘是居中的阅读弹窗，不再从侧边拉出。 */
+.veil{background:#0b0f1fa8}
+.panel{inset:0;margin:auto;width:min(760px,calc(100% - 48px));height:fit-content;min-height:min(300px,calc(100% - 32px));max-height:min(84%,860px);border:1px solid #46516f;border-radius:18px;box-shadow:0 24px 80px #05071299}
+.panel header{padding:12px 14px 12px 24px;min-height:64px}.panel h2{font-size:20px}
+.panel section{padding:16px 24px 24px}
+.panel .row{padding:17px 10px;border-radius:0}.panel .row b{font-size:16px;line-height:1.5}
+@container office (max-width: 644px){
+ .panel{width:calc(100% - 20px);max-height:calc(100% - 28px);border:1px solid #46516f;border-radius:16px}
+ .panel header{padding:8px 8px 8px 16px;min-height:56px}.panel section{padding:12px 14px 18px}
+ .sign .tally{font-size:.82em;gap:.14em}.sign .tally>*{padding:.02em .34em;border-width:1.2px}
+ .sign[data-state] .tally b{position:static;padding:.02em .34em;font-size:1em;line-height:inherit;border-radius:.8em;background:#d5efe3;color:#1f5b55}
+}
+/* 遮罩也是按钮，悬停时不能套用按钮底色，否则整个办公室被盖住。 */
+.veil:hover,.veil:focus-visible,.veil:active{background:#0b0f1fa8;outline:0}
+@container office (min-width: 645px){.sign .tally{font-size:.95em}.sign .tally .need{font-size:1.08em}}

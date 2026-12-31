@@ -1,44 +1,98 @@
-# Orca Web Assistant · 本机网页助手
+# Orca Web Assistant · Orca 网页助手
 
-非官方 macOS 菜单栏工具，方便你在本机浏览器中使用自己授权的 Orca 助手。可新建和切换对话，查看「进行中」「需要你」与历史事项，引用消息、上传文件、预览文档、对比图片。普通问题可以先预览再发到原会话。审批和原生操作请回桌面端处理。
+非官方的 macOS 工具。在浏览器里使用这台 Mac 上 Orca 桌面的助手：聊天、答复待办、收发附件、预览交付文件。电脑和手机布局都支持。
 
-## 构建与首次使用
+与 Orca 厂商没有隶属关系。仓库不含 Orca 的代码、客户端或图标，需要你自己安装 Orca 桌面。
 
-需要 macOS 13 或更新版本、Swift 5.7 以上的 Xcode 命令行工具，以及由 Homebrew 安装的 Node.js 22 或 24。无需安装 npm 依赖。测试可完全使用模拟数据。
+![办公室视图](docs/images/office.png)
 
-1. 自行安装并打开可信的 Orca 桌面应用，放在 `/Applications`。适配器仅接受 `1.4.325` 的本机运行时，调用桌面安装包随附的 CLI 客户端。版本或接口不符时会拒绝连接。
-2. 在项目根目录运行 `./tools/build.sh`。每次构建都会打印新生成的 `Web Assistant.app` 路径。双击该应用，菜单栏会出现对话框图标。构建使用本机临时签名，没有公证，也不会自动安装。
-3. 从菜单栏选择「打开本机网页并获取登录码」。只在刚打开的 `127.0.0.1` 本机网页输入弹窗中的登录码。登录码 3 分钟内可用一次，连续输错 5 次后请重新获取。
-4. 首次登录没有已授权助手。在「管理助手」里勾选需要的本机助手并保存。取消勾选再保存即可撤权。可随时退出登录、停止服务或退出菜单栏应用。
+| 答复事项 | 手机布局 |
+| --- | --- |
+| ![答复事项](docs/images/answer.png) | <img src="docs/images/phone.png" alt="手机布局" width="280"> |
 
-## 外网首页（可选）
+截图来自自动测试，内容全部是合成数据。
 
-默认留空，不访问外站。在「设置外网首页」填入自己信任的 HTTPS 域名和普通路径，例如 `https://example.org/start`。请勿放入账号、密钥、查询参数、片段或登录链接。保存后可手动打开，下次启动菜单栏应用时也会打开一次。重新打开已运行的应用、唤醒电脑或重启服务均不会重复打开。清空并保存即可关闭。
+## 组成
 
-此功能只用默认浏览器打开书签，不提供隧道、转发、远程部署或登录共享。外站可能使用浏览器已有的登录状态。`homepage.example.json` 展示配置格式，应用只读取独立资料目录下由菜单保存的 `homepage.json`。
+- **本机服务**：Node.js，只监听 `127.0.0.1`。通过 Orca 自带的命令行客户端读写会话。
+- **Orca 插件**：打开 Orca 后自动启动本机服务，在状态栏和面板里显示状态。
+- **菜单栏应用**：装着服务和网页的签名包，也可以不用插件，由它单独启动本机服务。两者同时只能有一个在管理。
+- **外网入口**：可选，默认关闭。见 [外网入口说明](docs/external.md)。
 
-## 数据与边界
+## 需要准备
 
-- 服务使用系统分配的 IPv4 回环端口，校验来源、会话和标签页。仅允许一份有效登录，重新登录会替换旧会话。凭证自登录起 12 小时失效。服务停止后登录失效。请勿通过反向代理公开端口。
-- 只在自己的受信任 Mac 和浏览器上使用。网页可读取所选助手的对话，发送消息可能触发助手操作。核对收件目标与全文后再发送。聊天回执只表示送达，事项结果须另行核实。
-- macOS 用户资料目录 `~/Library/Application Support/WebAssistantCommunity/` 保存首页、偏好校验密钥、助手选择摘要、答复去重标记及发给助手的附件副本。登录码和网页登录会话仅在内存中处理。浏览器为当前标签页暂存随机标识和界面选择。退出登录不会删除已发送的文件。
-- 每次最多 4 个附件，合计 8 MB，单个文本文件最多 2 MB。历史附件须有匹配的结构化来源，并位于受支持的托管目录、交付目录或本工具的上传目录。脚本和外部资源在网页文档预览中被移除。自动过滤可能遗漏敏感信息，请自行确认上传内容。
-- 不再使用时先退出应用。可在 Finder 移走应用与上述资料目录。删除资料会丢失偏好、去重记录和附件副本，可能影响旧消息引用。
+- Apple 芯片的 Mac，macOS 13 或更新版本，Xcode 命令行工具。
+- Orca 桌面 **1.4.328**，装在 `/Applications`。其他版本会拒绝连接。
+- `brew install node@22`，Python 3.11 或更新版本。
+- 一个 [Casdoor](https://github.com/casdoor/casdoor) 统一登录服务。**本机网页也要通过它登录**，目前没有免登录或本地密码方式。
 
-## 测试与维护
+## 安装
 
 ```sh
-./tools/test.sh
-node tests/browser.cjs
-python3 tools/audit.py --worktree
-python3 tools/audit.py --index
-python3 tools/audit.py --history
+git clone https://github.com/QiRanChenk/orca-web-assistant.git
+cd orca-web-assistant
+npm ci --prefix office
+
+mkdir -p -m 700 ~/.config/orca-web-assistant
+install -m 600 config/example.json ~/.config/orca-web-assistant/config.json
 ```
 
-浏览器测试可选，默认使用系统应用目录里的 Google Chrome，也可传入 Chrome 可执行文件路径。测试使用临时资料目录、模拟助手和随机本机端口，无需登录桌面端。安全检查需要 Python 3.9 以上和 Git，分别核查工作目录、暂存区和已提交历史。首次发布再执行 `python3 tools/audit.py --history --initial`，核对单个根提交及全部对象。新增文件须先检查来源和内容，再更新 `.gitignore` 中的精确白名单。提交使用公开 GitHub 用户名及对应的数字 ID 格式 noreply 邮箱。
+1. 编辑 `~/.config/orca-web-assistant/config.json`。至少填写登录服务、组织，以及六个助手在 Orca 里的准确名称。各项含义见 [配置说明](docs/configuration.md)。
+2. 在 Casdoor 建一个专用应用，按 [配置说明](docs/configuration.md#统一登录) 设置，再建立本人绑定。
+3. 构建、检查、安装：
 
-菜单栏和子进程管理在 `mac/`，本机服务在 `service/`，桌面适配器在 `service/lib/orca.cjs`，网页在 `service/web/`。升级适配器时请先核对接口、权限和回执语义，再用模拟测试验证。测试无法替代对应桌面版本的实机验证。
+```sh
+python3 tools/build.py
+python3 tools/deploy.py check --release dist/6.2.11
+python3 tools/deploy.py install --release dist/6.2.11
+```
 
-## 许可与依赖
+`check` 只读取，不改动任何东西。`install` 会把应用放进 `~/Applications`，再通过 Orca 官方命令安装插件，并按插件清单批准它申请的权限。插件以当前用户权限运行，安装前请先看 [插件说明](plugin/README.md)。
 
-本仓库自有代码及自绘图形使用 [MIT 许可证](LICENSE)。项目与 Orca 厂商无隶属关系。Orca、其客户端、Node.js、浏览器和系统框架由用户另行提供，适用各自的使用条款。仓库不包含桌面应用、厂商图标或专有客户端代码。
+装好后打开 Orca，在「网页助手」面板点「打开本机」，登录后勾选要在网页里使用的助手。
+
+## 更新和回退
+
+更新前先保存网页里的草稿和附件，然后拉取新代码、重新构建并 `install`。更新会短暂停止服务，之后需要重新登录。
+
+安装前会备份上一版应用、插件和回执。启动或核对失败时自动换回上一版。需要手动回退时：
+
+```sh
+ls ~/Library/Application\ Support/*升级备份
+python3 tools/deploy.py rollback --slot 20270101-120000-6.2.11
+```
+
+回退只换程序，不会用旧备份覆盖更新后新增的回执和附件。
+
+## 测试
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r tests/requirements.txt
+.venv/bin/python -m playwright install webkit
+.venv/bin/python tests/run.py service        # 只跑相关的一组
+.venv/bin/python tests/run.py all            # 发布前跑一次全部
+```
+
+测试需要本机装有 Orca 1.4.328 和 Google Chrome，因为要用 Orca 自带的解析模块核对格式。全部使用临时目录、合成会话和本机端口，不登录，不连接正在运行的 Orca，也不会发出消息。
+
+## 安全
+
+- 登录后的网页能读取所选助手的对话，也能给助手发消息，等于能让它在你的电脑上做事。只在自己信任的设备上登录。
+- 每次登录最长 8 小时。会话只在内存里，服务停止就失效。
+- 本机路径在发给浏览器之前会被遮住，敏感文件名、隐藏文件和密钥会被拦截。这是规则匹配，不能保证识别所有敏感内容。
+- 不要用反向代理、端口转发或内网穿透把本机端口放到网上。需要外网使用时，请按 [外网入口说明](docs/external.md) 配置。
+- 发现安全问题请用 GitHub 的私密漏洞报告，不要在公开 issue 里贴日志或截图。
+
+## 已知限制
+
+- 只适配 Orca 1.4.328。Orca 更新后需要先核对接口，再更新 `version.json`。
+- 只支持 Casdoor。登录地址和令牌检查都按它的格式写定。
+- 固定六个助手角色，名称要与 Orca 里的完全一致。
+- 只支持一位使用者，界面只有中文。
+- 使用本机临时签名，没有 Apple 公证，也不提供安装包。
+- 系统权限和原生审批只能在 Orca 里处理，网页不能代为批准。
+
+## 许可
+
+自有代码和图形使用 [MIT 许可证](LICENSE)。Orca、Casdoor、Node.js 等由你另行安装，适用各自的条款。修改本项目前请先看 [AGENTS.md](AGENTS.md)，版本变化见 [CHANGELOG](CHANGELOG.md)。

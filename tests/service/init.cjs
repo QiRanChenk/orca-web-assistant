@@ -1,0 +1,14 @@
+'use strict';
+const fs=require('node:fs'), assert=require('node:assert/strict'), path=require('node:path');
+assert.match(process.env.HOME, /^\/private\/tmp\/och143-[a-z0-9_]{8}$/);
+const root=path.resolve(process.argv[2]);
+const service=require(root+'/deployment.cjs');
+assert.throws(service.current);
+assert.throws(()=>service.bind('invalid'));
+const launch=service.bind(process.argv[3]);
+assert.throws(()=>service.bind('menu'));
+assert(Object.isFrozen(launch));
+assert.equal(launch.home,process.env.HOME);
+assert.equal(launch.external,process.argv[3]==='connector');
+assert(launch.external||launch.port>=49152);
+fs.mkdirSync(launch.support,{mode:0o700,recursive:true});

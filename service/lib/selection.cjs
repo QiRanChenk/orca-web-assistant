@@ -1,14 +1,15 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {createHmac}=require('node:crypto');
-const {check,Failure,token,equal,secureDir,readPrivate}=require('./base.cjs');
+const {check,Failure,token,equal,secureDir,readPrivate,readPrevious}=require('./base.cjs');
 
-// 登录后只恢复经过校验的选择。改名或同名新建的助手需要重新授权。
+// 已绑定本人重新完成统一登录后才能构造。磁盘仅保存经过鉴别的、不透明的
+// 助手偏好，不保存登录态、本人标识、助手名、原始 ID、凭据或会话数据。
 class SelectionStore{
  #key;
  constructor(base,binding){
   check(typeof binding==='string'&&/^[\w-]{43}$/.test(binding));
-  this.#key=createHmac('sha256',Buffer.from(binding,'base64url')).update('web assistant / selection / v1').digest();
+  this.#key=createHmac('sha256',Buffer.from(binding,'base64url')).update(require('../deployment.cjs').current().selectionContext).digest();
   this.base=base;this.where=path.join(base,'assistant-selection.json');
  }
  #tag(payload){
@@ -24,10 +25,14 @@ class SelectionStore{
  }
  load(roster){
   try{
-   const local=this.#inspect(),raw=local?readPrivate(this.where):null;
+   const local=this.#inspect(),raw=local?readPrivate(this.where):readPrevious(this.base);
    if(raw===null)return {saved:false,bots:[]};
    const obj=JSON.parse(raw),list=obj.list;
-   if(obj.v!==1||!Array.isArray(list)||list.length>32||new Set(list).size!==list.length||
+   // The local adapter still admits exactly the original FAMILY. A
+   // different, larger trusted roster can carry existing explicit grants.
+   // Never derive eligibility from the browser, a nickname or a saved count.
+   const capacity=Math.max(require('./orca.cjs').FAMILY.length,roster.length);
+   if(obj.v!==1||!Array.isArray(list)||list.length>capacity||new Set(list).size!==list.length||
      !list.every(s=>typeof s==='string'&&/^[\w-]{43}$/.test(s))||
      !equal(obj.seal,this.#tag(['chosen',1,list])))throw Error('settings');
    const bots=roster.filter(b=>list.includes(this.#mark(b)));
@@ -36,6 +41,7 @@ class SelectionStore{
     this.save(bots);
     return {saved:true,bots,notice:'部分助手已移除或变化。请在「管理助手」重新选择需要的助手。'};
    }
+   if(!local)this.save(bots);
    return {saved:true,bots};
   }catch{return {saved:false,bots:[],notice:'上次选择无法安全恢复，当前未授权任何助手。请重新选择并保存。'}}
  }
@@ -44,6 +50,7 @@ class SelectionStore{
    this.#inspect();
    const list=bots.map(b=>this.#mark(b)).sort();
    const value=JSON.stringify({v:1,list,seal:this.#tag(['chosen',1,list])});
+   if(Buffer.byteLength(value)>16384)throw Error('settings');
    const stage=this.where+'.'+token(12),fd=fs.openSync(stage,'wx',0o600);
    try{fs.writeFileSync(fd,value);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
    fs.renameSync(stage,this.where);
@@ -55,3 +62,4 @@ class SelectionStore{
  }
 }
 module.exports={SelectionStore};
+

@@ -1,0 +1,20 @@
+{
+  "manifestVersion": 2,
+  "id": "__OWA_PLUGIN_ID__",
+  "name": "Orca 网页助手",
+  "version": "__OWA_PLUGIN_VERSION__",
+  "description": "自动管理本机网页服务，显示独立外网入口和桌面连接状态。网页只在点击后打开。",
+  "engines": { "orca": ">=__OWA_ORCA_VERSION__" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [{ "kind": "storage:own" }],
+  "contributes": {
+    "commands": [{ "id": "assistant.refresh", "title": "网页助手 · 检测服务状态" }],
+    "statusBarItems": [{
+      "id": "services", "icon": "globe", "text": "网页助手 · 检测中", "tone": "neutral",
+      "tooltip": "点击重新检测。可在网页助手面板打开网页。", "command": "assistant.refresh"
+    }],
+    "panels": [{ "id": "control", "title": "网页助手", "icon": "globe", "entry": "src/panel.tsx", "ui": "components" }]
+  }
+}

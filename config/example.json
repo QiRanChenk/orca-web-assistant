@@ -1,0 +1,64 @@
+{
+  "app": {
+    "bundleId": "org.example.orca-web-assistant",
+    "port": 47183,
+    "signingIdentity": "-"
+  },
+  "storage": {
+    "local": "Orca 网页助手",
+    "receipts": "Orca 网页答复",
+    "identity": "Orca 网页助手登录",
+    "external": "Orca 网页助手外网"
+  },
+  "auth": {
+    "issuer": "https://auth.example.org",
+    "organization": "example"
+  },
+  "assistants": {
+    "chief": "协调助手",
+    "robot": "设备助手",
+    "code": "应用助手",
+    "game": "游戏助手",
+    "design": "设计助手",
+    "copy": "文案助手"
+  },
+  "delivery": {
+    "projectRoot": "Projects",
+    "projectContainer": "design",
+    "privateProjects": ["example-infra", "private-"],
+    "operationalDirs": ["example-infra", "private-[\\w-]+"],
+    "privateWord": "本地凭据"
+  },
+  "legacy": {
+    "root": "Documents/OrcaWebAssistantLegacy",
+    "versions": []
+  },
+  "plugin": {
+    "id": "web-assistant"
+  },
+  "external": {
+    "enabled": false,
+    "origin": "https://assistant.example.org:5002",
+    "launchLabel": "org.example.orca-web-assistant.external",
+    "relay": {
+      "name": "relay",
+      "host": "192.0.2.10",
+      "macAddress": "192.0.2.20",
+      "port": 19443,
+      "edgePort": 19444,
+      "edgeCertificates": "/etc/nginx/orca-web-assistant"
+    },
+    "policy": {
+      "python": ".local/share/orca-web-assistant/policy/bin/python",
+      "tools": ".local/share/orca-web-assistant/policy",
+      "module": "policy_remote",
+      "className": "Remote",
+      "moduleSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "container": "casdoor",
+      "imageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "database": "/srv/casdoor/data/casdoor.db",
+      "application": "orca-web-assistant"
+    }
+  },
+  "brand": {}
+}

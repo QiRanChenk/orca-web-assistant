@@ -1,6 +1,9 @@
+
 'use strict';
 const crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path');
-const ROOT=path.resolve(__dirname,'..');
+const profile=require('../deployment.cjs').current();
+const ROOT=path.resolve(__dirname,'..'), PRIVATE=profile.state, PORT=profile.port, ORIGIN=profile.origin;
+const readPrevious=profile.external ? () => null : require('../history.cjs').readPrevious;
 const token=(n=32)=>crypto.randomBytes(n).toString('base64url');
 const digest=data=>crypto.createHash('sha256').update(data).digest('base64url');
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length>0&&crypto.timingSafeEqual(Buffer.from(digest(a)),Buffer.from(digest(b)));
@@ -41,24 +44,29 @@ function clean(t,max=32000){
  const links=[];
  // 先隔离完整网址，避免 https: 的末字母被当作盘符。路径、密钥与内部信封随后剔除。
  let value=t.slice(0,max).replace(/[\ue000\ue001]/g,'').replace(/\r\n?/g,'\n');
- value=value.replace(/\bhttps?:\/\/[^\s<>"`，。；！？【】（）]+/gi,(s,n,src)=>{
-  let suffix='';
+ // 逐个向前隔离。同一行用顿号、逗号连写的多个链接互不影响。
+ const web=/\bhttps?:\/\/[^\s<>"`，。；！？【】（）]+/gi,src=value;let isolated='',from=0;
+ for(let m=web.exec(src);m;m=web.exec(src)){
+  let s=m[0];const n=m.index;
   // Markdown 的闭括号后允许紧接中文正文，不把后续字符吸入网址。
   if(src[n-1]==='('&&src[n-2]===']'){
    let depth=0;
    for(let j=0;j<s.length;j++){
     if(s[j]==='(')depth++;
-    if(s[j]===')'&&depth--===0){suffix=s.slice(j);s=s.slice(0,j);break}
+    if(s[j]===')'&&depth--===0){s=s.slice(0,j);break}
    }
   }
-  while(/[.,!:;?'*]$/.test(s)||s.endsWith(')')&&s.split(')').length>s.split('(').length||s.endsWith(']')&&s.split(']').length>s.split('[').length){suffix=s.slice(-1)+suffix;s=s.slice(0,-1)}
-  const href=publicHref(s);
-  if(!href||/(?:javascript|data|file|blob|orca|ssh):[^\s]*$/i.test(src.slice(Math.max(0,n-48),n)))return '[链接已隐藏]'+suffix;
-  return '\ue000'+(links.push(href)-1)+'\ue001'+suffix;
- });
+  while(/[.,!:;?'*]$/.test(s)||s.endsWith(')')&&s.split(')').length>s.split('(').length||s.endsWith(']')&&s.split(']').length>s.split('[').length)s=s.slice(0,-1);
+  const href=publicHref(s),unsafe=!href||/(?:javascript|data|file|blob|orca|ssh):[^\s]*$/i.test(src.slice(Math.max(0,n-48),n));
+  isolated+=src.slice(from,n)+(unsafe?'[链接已隐藏]':'\ue000'+(links.push(href)-1)+'\ue001');
+  from=web.lastIndex=n+Math.max(s.length,8);
+ }
+ value=isolated+src.slice(from);
+
  value=plain(value,value.length).replace(/\b(?:orca_session_id:[\w:-]+|(?:task|ctx|msg|dispatch|run)_[a-f0-9-]{8,}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\b/gi,'[内部标识]')
   .replace(/(?:javascript|vbscript|data|blob|file|ssh|orca):(?:\/\/)?[^\s）)】]*|(?:~\/|\.\.\/)[^\s）)】]+/gi,'[受限内容]');
  return value.replace(/\ue000(\d+)\ue001/g,(_,i)=>links[Number(i)]||'');
 }
 const uid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[0-9a-f]{4}){3}-[a-f0-9]{12}$/i.test(value);
-module.exports={ROOT,token,digest,equal,Failure,check,expectInput,secureDir,readPrivate,clean,uid};
+module.exports={profile,ROOT,PRIVATE,PORT,readPrevious,ORIGIN,token,digest,equal,Failure,check,expectInput,secureDir,readPrivate,clean,uid};
+

@@ -1,0 +1,83 @@
+import {assert,mockHost,mount,test} from 'orca/testing'
+import * as panel from './panel'
+import {up,example} from './samples'
+import {loopback,external} from './contract.mjs'
+
+// Rendered twice by the test runner, once with and once without the external entry.
+const remote=external?test:()=>{}
+
+remote('open is a separate gesture each time, never accepts an address from the worker',async()=>{
+ const h=mockHost({requests:{'assistant.state':()=>up},results:{'shell.openExternal':{opened:true}}})
+ const p=await mount(panel,{host:h,panelId:'control'})
+ try{
+  assert.deepEqual(h.callsOf('shell.openExternal'),[])
+  await p.press({text:'打开本机'})
+  h.respond('shell.openExternal',{opened:false,reason:'cancelled'})
+  await p.press({text:'打开外网'})
+  assert.deepEqual(h.callsOf('shell.openExternal'),[{url:loopback},{url:external}])
+  assert.ok(p.find({text:/已取消打开/}))
+  assert.deepEqual(p.refusals,[]);assert.deepEqual(p.errors,[]);assert.deepEqual(p.warnings,[])
+ }finally{await p.unmount()}
+})
+test('stop must be confirmed; cancellation, hiding, and closing the panel never stop the service',async()=>{
+ const ops:boolean[]=[]
+ const h=mockHost({requests:{'assistant.state':()=>up,'assistant.control':p=>{
+  ops.push(p.run);return example({desired:p.run,owned:p.run,local:p.run?'online':'paused',revision:ops.length+2})
+ }}})
+ const p=await mount(panel,{host:h,panelId:'control'})
+ try {
+  await p.press({text:'停止本机'})
+  assert.ok(p.find({text:/保存草稿/}));await p.press({text:'取消'})
+  await p.setVisible(false);await p.setVisible(true)
+  assert.deepEqual(ops,[])
+  await p.press({text:'停止本机'});await p.press({text:'确认停止'})
+  assert.equal(p.find({text:'打开本机'})?.disabled,true)
+  if(external)assert.equal(p.find({text:'打开外网'})?.disabled,false)
+  await p.press({text:'启动本机'})
+  assert.equal(p.find({text:'打开本机'})?.disabled,false)
+  assert.deepEqual(p.refusals,[]);assert.deepEqual(p.errors,[])
+ }finally{await p.unmount()}
+ assert.deepEqual(ops,[false,true])
+})
+remote('copy sends no arbitrary text, does not open a browser, and handles failure',async()=>{
+ const payload:unknown[]=[]
+ const h=mockHost({requests:{'assistant.state':()=>up,'assistant.copy':q=>{payload.push(q);return payload.length===1}}})
+ const p=await mount(panel,{host:h,panelId:'control'})
+ try{
+  assert.deepEqual(payload,[])
+  await p.press({text:'复制地址'})
+  assert.ok(p.find({text:'已复制外网地址。'}))
+  assert.deepEqual(payload,[{generation:up.generation}])
+  await p.press({text:'复制地址'})
+  assert.ok(p.find({text:/复制失败/}))
+  assert.deepEqual(h.callsOf('shell.openExternal'),[])
+ }finally{await p.unmount()}
+})
+test('reachable edge with unavailable desktop never claims chat is ready, reloaded state supersedes old replies',async()=>{
+ const h=mockHost({requests:{'assistant.state':()=>up}})
+ const p=await mount(panel,{host:h,panelId:'control'})
+ try {
+  await p.post('assistant.changed',example({desktop:'window',revision:3}))
+  assert.equal(p.find({text:'打开本机'})?.disabled,true)
+  if(external)assert.equal(p.find({text:'打开外网'})?.disabled,false)
+  if(external)assert.ok(p.find({text:/也可能无法聊天/}))
+  await p.post('assistant.changed',up)
+  assert.equal(p.find({text:'打开本机'})?.disabled,true)
+  await p.post('assistant.changed',example({generation:'next'}))
+  await p.post('assistant.changed',example({local:'paused',revision:55}))
+  assert.equal(p.find({text:'打开本机'})?.disabled,false)
+ } finally {await p.unmount()}
+})
+if(!external)test('without an external entry the panel shows only the local service',async()=>{
+ const off=example({edge:'disabled',relay:'disabled'})
+ const h=mockHost({requests:{'assistant.state':()=>off},results:{'shell.openExternal':{opened:true}}})
+ const p=await mount(panel,{host:h,panelId:'control'})
+ try{
+  for(const text of ['打开外网','复制地址','外网入口',/外网/])assert.equal(p.find({text}),null)
+  await p.press({text:'打开本机'})
+  assert.deepEqual(h.callsOf('shell.openExternal'),[{url:loopback}])
+  await p.press({text:'停止本机'})
+  assert.equal(p.find({text:/外网/}),null)
+  assert.deepEqual(p.errors,[]);assert.deepEqual(p.warnings,[])
+ }finally{await p.unmount()}
+})
