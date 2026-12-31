@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -174,6 +175,22 @@ class DeployTests(Case):
             with self.subTest(name), self.assertRaises(ConfigError):
                 deploy.rollback(h, name)
         self.assertEqual(h.calls, [])
+
+    def test_the_previous_plugin_is_kept_with_its_generated_files(self):
+        h = self.prepare()
+        digest = lambda p: hashlib.sha256(json.dumps(tree(p), sort_keys=True).encode()).hexdigest()
+        source = self.dir / 'installed'
+        (source / '.orca/types').mkdir(parents=True)
+        (source / '.orca/types/a.d.ts').write_text('generated')
+        (source / 'main').write_text('old')
+        source = source.rename(self.dir / digest(source))
+        with mock.patch.object(h, 'installed_plugin', lambda: source), mock.patch.object(h, 'inspect', lambda p: (digest(p), {})):
+            old = deploy.keep_plugin(h, self.slot)
+            self.assertEqual(tree(old), tree(source))
+            shutil.rmtree(old)
+            (source / 'main').write_text('damaged')
+            with self.assertRaises(ConfigError):
+                deploy.keep_plugin(h, self.slot)
 
     def test_recent_receipts_block_a_switch(self):
         h = self.prepare()

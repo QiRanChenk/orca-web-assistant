@@ -264,6 +264,14 @@ def new_slot(host, label):
     return slot
 
 
+def keep_plugin(host, slot):
+    """An exact copy. Generated folders such as .orca are part of the installed content hash."""
+    source, old = host.installed_plugin(), slot / 'previous'
+    shutil.copytree(source, old)
+    require(host.inspect(old)[0] == source.name, '现有插件副本不完整')
+    return old
+
+
 def install(host, folder):
     m, plugin = check(host, folder)
     slot = new_slot(host, m['version'])
@@ -272,9 +280,7 @@ def install(host, folder):
     require(tree(slot / APP) == m['app'], '暂存副本不符')
     old = None
     if host.live.exists():
-        old = slot / 'previous'
-        shutil.copytree(host.installed_plugin(), old, ignore=shutil.ignore_patterns('.orca', 'node_modules'))
-        require(host.inspect(old)[0] == host.installed_plugin().name, '现有插件副本不完整')
+        old = keep_plugin(host, slot)
     if host.site.external and not host.agent.exists():
         host.agent.parent.mkdir(exist_ok=True)
         with os.fdopen(os.open(host.agent, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'wb') as f:
