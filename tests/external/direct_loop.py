@@ -121,6 +121,13 @@ with patch.object(direct, 'usable', return_value=True):
     for target in ('2001:db8::6', '2001:db8::6', '2001:db8:2::9', None, None, '2001:db8::6'):
         state = direct.update_record(provider, 'test', 'site', state, target)
     check('move, loss, wake, no-op', provider.mutations == ['create', 'replace', 'withdraw', 'create'])
+    check('adopt after a lost reply', direct.update_record(provider, 'test', 'site', None, '2001:db8::6') == state)
+    try:
+        direct.update_record(provider, 'test', 'another marker', None, None)
+    except PermissionError:
+        tests.append('never adopt without the marker')
+    else:
+        raise AssertionError('adopted foreign record')
     for field, bad in (('name', 'elsewhere.example.org.'), ('description', 'different'), ('id', 'changed'),
                        ('type', 'A'), ('records', ['2001:db8::8']), ('ttl', 300)):
         with patch.object(provider.row, field, bad):

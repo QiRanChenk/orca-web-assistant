@@ -105,7 +105,11 @@ def check_tls(address, path, digest, timeout=10):
 
 
 def update_record(api, zone, marker, previous, address):
-    """Compare with the last confirmed value. Only manage this site's one tagged AAAA."""
+    """Compare with the last confirmed value. Only manage this site's one tagged AAAA.
+
+    The random marker is stored privately before the first write, so a record that
+    carries it is ours even when the reply to its creation was lost on a changing network.
+    """
     name = urlsplit(ORIGIN).hostname
     if not name or not marker or (address is not None and not usable(address)):
         raise ValueError('invalid site')
@@ -128,8 +132,6 @@ def update_record(api, zone, marker, previous, address):
         raise PermissionError('changed by another writer')
     if not row and not address:
         return None
-    if row and not previous:
-        raise PermissionError('missing ownership state')
     if row and row['address'] == address:
         return row
     if not address:
