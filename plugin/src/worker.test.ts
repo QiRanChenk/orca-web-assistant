@@ -2,10 +2,16 @@ import {assert,mockHost,mountWorker,test} from 'orca/testing'
 import * as entry from './worker'
 import {moduleFor} from './worker'
 import type {Adapter} from './controller.mjs'
-import type {Snapshot} from './protocol'
+import {rulebook} from './rulebook.mjs'
+import rules from './rules.cjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type {RuleOp,Snapshot} from './protocol'
 
 function lab(){
  const log:string[]=[]
+ const home=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'owa-rules-')))
  let status:Snapshot['desktop']='ready',edge:Snapshot['edge']='online',relay:Snapshot['relay']='ready',alive=false
  const fixture:Adapter={
   acquire(){log.push('lock');return {valid:()=>true,release(){log.push('unlock')}}},
@@ -17,9 +23,10 @@ function lab(){
    return {async ready(){},async check(){return status==='ready'?'ok':'offline'},async stop(){if(alive)log.push('stop');alive=false}}
   },
   async desktop(){return status},async relay(){return relay},async probe(){return edge},
-  async copy(){log.push('copy')}
+  async copy(){log.push('copy')},
+  rules:rulebook(home)
  }
- return {log,fixture,alive:()=>alive,
+ return {log,fixture,home,alive:()=>alive,
   offline:()=>{status='window'},unplug:()=>{edge='down';relay='offline'},restore:()=>{status='ready';edge='online';relay='ready'}}
 }
 const caller={panel:'control'}
@@ -151,5 +158,80 @@ test('a disabled external entry is not reported as a problem',async()=>{
   assert.equal(await w.command('assistant.refresh'),'本机在线 · 桌面就绪')
   const last=h.callsOf('statusBar.update').at(-1) as {tone:string;tooltip:string}
   assert.equal(last.tone,'success');assert.ok(!last.tooltip.includes('外网'))
+ }finally{await w.deactivate()}
+})
+
+const sum=(c:string)=>c.repeat(64)
+// 网页服务写下的最近被拦清单，全部为合成内容。
+function report(home:string,rows:object[],name='blocked-menu.json'){
+ const d=path.join(home,'文件规则')
+ fs.mkdirSync(d,{recursive:true,mode:0o700})
+ fs.writeFileSync(path.join(d,name),JSON.stringify(rows),{mode:0o600})
+}
+const row=(c:string,name:string,key='words:备份',more={})=>({hash:sum(c),size:9,name,at:1800000000000,why:'文件名含“备份”',key,fixed:false,...more})
+const saved=(home:string)=>JSON.parse(fs.readFileSync(path.join(home,'文件规则','rules.json'),'utf8'))
+test('rule changes are private, atomic, validated and take plain words only',async()=>{
+ const {home}=lab(),book=rulebook(home),file=path.join(home,'文件规则','rules.json')
+ assert.equal(book.view().standard,true);assert.equal(fs.existsSync(file),false)
+ let v=await book.change({kind:'toggle',list:'words',text:'备份',on:false})
+ assert.equal(v.standard,false);assert.equal(v.words.find(r=>r.text==='备份')?.on,false)
+ assert.equal(fs.statSync(file).mode&0o777,0o600);assert.equal(fs.statSync(path.dirname(file)).mode&0o777,0o700)
+ v=await book.change({kind:'add',list:'words',text:'  合同.*  底稿 '});assert.equal(v.words[0]?.text,'合同.* 底稿')
+ v=await book.change({kind:'add',list:'endings',text:'.BAK'});assert.equal(v.endings[0]?.text,'bak')
+ for(const op of [{kind:'add',list:'words',text:'合同.* 底稿'},{kind:'add',list:'words',text:' '},{kind:'add',list:'words',text:'a/b'},{kind:'add',list:'words',text:'字'.repeat(41)},
+  {kind:'add',list:'endings',text:'a b'},{kind:'limit',mb:0},{kind:'limit',mb:2048},{kind:'release',id:sum('a')}])
+  await assert.rejects(book.change(op as RuleOp),e=>(e as {code:string}).code==='refused'&&(e as {text:string}).text.length>5)
+ for(const op of [null,{},{kind:'add',list:'released',text:'x'},{kind:'switch',name:'version',on:false},{kind:'switch',name:'hidden',on:'no'},{kind:'reset',extra:1},{kind:'path',path:'/x'}])
+  await assert.rejects(book.change(op as never))
+ v=await book.change({kind:'limit',mb:50});v=await book.change({kind:'switch',name:'hidden',on:false})
+ assert.deepEqual([v.maxMB,v.hidden,v.password],[50,false,true])
+ v=await book.change({kind:'remove',list:'words',text:'备份'});assert.equal(v.words.some(r=>r.text==='备份'),false)
+ v=await book.change({kind:'reset'});assert.equal(v.standard,true)
+ assert.deepEqual(fs.readdirSync(path.dirname(file)),['rules.json'])
+})
+test('concurrent saves from two panels keep every change',async()=>{
+ const {home}=lab(),a=rulebook(home),b=rulebook(home)
+ await Promise.all(Array.from({length:24},(_,i)=>(i%2?a:b).change({kind:'add',list:'words',text:'合成词'+i})))
+ const d=saved(home)
+ assert.equal(d.words.filter((r:{text:string})=>r.text.startsWith('合成词')).length,24);assert.ok(rules.valid(d))
+})
+test('one blocked file can be released and revoked; fixed protection cannot',async()=>{
+ const {home}=lab(),book=rulebook(home)
+ report(home,[row('a','示例备份.pdf'),row('b','私钥样本.txt','fixed',{fixed:true}),row('c','坏行.txt','x',{hash:'zz'})])
+ report(home,[row('a','示例备份.pdf'),row('d','备份表.xlsx','words:备份',{at:1800000000009})],'blocked-connector.json')
+ let v=book.view()
+ assert.deepEqual(v.blocked.map(r=>[r.name,r.fixed]),[['备份表.xlsx',false],['示例备份.pdf',false],['私钥样本.txt',true]])
+ v=await book.change({kind:'release',id:sum('a')})
+ assert.deepEqual(v.released.map(r=>r.name),['示例备份.pdf']);assert.equal(v.blocked.some(r=>r.id===sum('a')),false)
+ assert.deepEqual([saved(home).released[0].hash,saved(home).released[0].size],[sum('a'),9])
+ await assert.rejects(book.change({kind:'release',id:sum('b')}));await assert.rejects(book.change({kind:'release',id:sum('e')}))
+ v=await book.change({kind:'reset'});assert.equal(v.released.length,1)
+ v=await book.change({kind:'revoke',id:sum('a')});assert.equal(v.released.length,0);assert.equal(v.blocked.some(r=>r.id===sum('a')),true)
+ v=await book.change({kind:'toggle',list:'words',text:'备份',on:false});assert.deepEqual(v.blocked.map(r=>r.name),['私钥样本.txt'])
+})
+test('a damaged, widened or linked rule file falls back to the defaults and can be rebuilt',async()=>{
+ const {home}=lab(),book=rulebook(home),file=path.join(home,'文件规则','rules.json')
+ await book.change({kind:'switch',name:'password',on:false})
+ for(const spoil of [()=>fs.writeFileSync(file,'{'),()=>fs.chmodSync(file,0o644),()=>{fs.renameSync(file,file+'.x');fs.symlinkSync(file+'.x',file)}]){
+  spoil()
+  const v=book.view();assert.deepEqual([v.damaged,v.standard,v.password],[true,true,true])
+  const next=await book.change({kind:'switch',name:'password',on:false});assert.deepEqual([next.damaged,next.password],[false,false])
+  assert.ok(fs.lstatSync(file).isFile());assert.equal(fs.statSync(file).mode&0o777,0o600)
+ }
+})
+test('only the control panel can change rules; a refusal returns the latest view',async()=>{
+ const a=lab(),h=host(),w=await mountWorker(moduleFor(()=>a.fixture),{host:h})
+ try{
+  await wait(a.alive)
+  const {generation}=await w.request('assistant.state'),op:RuleOp={kind:'switch',name:'hidden',on:false}
+  await assert.rejects(w.request('assistant.rules.change',{generation,op},{panel:'unrelated'}))
+  await assert.rejects(w.request('assistant.rules.change',{generation:'old',op},caller))
+  await assert.rejects(w.request('assistant.rules.change',{generation,op,path:'/tmp'} as never,caller))
+  assert.equal((await w.request('assistant.rules')).hidden,true)
+  const done=await w.request('assistant.rules.change',{generation,op},caller)
+  assert.deepEqual([done.refused,done.view.hidden],['',false])
+  const no=await w.request('assistant.rules.change',{generation,op:{kind:'limit',mb:-1}},caller)
+  assert.ok(/1 到 1024/.test(no.refused));assert.equal(no.view.hidden,false)
+  assert.deepEqual(h.callsOf('storage.set'),[]);assert.deepEqual(w.refusals,[])
  }finally{await w.deactivate()}
 })

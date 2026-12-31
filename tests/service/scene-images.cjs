@@ -54,7 +54,7 @@ async function main(){
  read(c,D+'/说明.txt',A);read(c,null,A,{name:'Bash',input:{command:'x',file_path:shot}});read(c,null,A,{name:'Grep',input:{pattern:'x',path:shot}});read(c,shot,A,{body:{mcpIdentity:{server:'x',tool:'read'}}});read(c,'相对.png',A);read(c,shot,A,{name:'Write'});add(c,{kind:'tool-call',name:'Read',input:'不是 JSON '+shot,callId:'toolu_zzzzzz1',state:'completed'});
  v=await u.act('chat',x);ok('命令、搜索、写入、其他工具和普通文件不当作图片',v.entries.length===n0);
  for(const [p,why]of [[home+'/Documents/身份证.png',/敏感/],[home+'/.ssh/私钥.png',/敏感/],['/private/tmp/密码截图.png',/敏感/]]){read(c,p,A,{data:red})}
- v=await u.act('chat',x);e=v.entries.at(-1);ok('敏感名称即使有副本也不显示',e.scene&&!e.files.length&&e.missing===3&&e.lost.every(l=>/敏感/.test(l.reason)&&!l.name));
+ v=await u.act('chat',x);e=v.entries.at(-1);ok('敏感名称即使有副本也不显示',e.scene&&!e.files.length&&e.missing===3&&e.lost.every(l=>/敏感|文件名含“(?:身份证|密码)”/.test(l.reason)&&!l.name));
  // 副本来源必须严格对应
  say(c,'错配');read(c,'/private/tmp/a.png',A,{data:red,more:{is_error:true}});const other=uuid();log(other,'toolu_foreign01',blue);add(c,{kind:'tool-call',name:'Read',input:{file_path:'/private/tmp/b.png'},callId:'toolu_foreign02',state:'completed'},'orca:claude-tool%3A'+other+'%3Atoolu_foreign01');add(c,{kind:'tool-call',name:'Read',input:{file_path:'/private/tmp/c.png'},callId:'toolu_foreign01',state:'completed'},'orca:claude-tool%3A'+A+'%3Atoolu_foreign01');add(c,{kind:'tool-call',name:'Read',input:{file_path:'/private/tmp/d.png'},callId:'toolu_x00001',state:'completed'},'orca:claude-tool%3A..%2F..%2Fx%3Atoolu_x00001');
  v=await u.act('chat',x);e=v.entries.at(-1);ok('出错结果、调用号不符、会话号不符或伪造路径均不取图',!e.files.length&&e.missing===4);

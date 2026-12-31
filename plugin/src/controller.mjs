@@ -216,6 +216,16 @@ export class Controller {
     await this.adapter.copy(this.abort.signal)
     return true
   }
+  rules(){
+    if(!this.adapter||this.closed)throw problem('unavailable')
+    return this.adapter.rules.view()
+  }
+  // 填错或已被别处改动时给出说明和最新内容，不当作故障。
+  async changeRules(op){
+    if(!this.adapter||this.closed)throw problem('unavailable')
+    try{return {view:await this.adapter.rules.change(op),refused:''}}
+    catch(e){if(e.code!=='refused')throw e;return {view:this.adapter.rules.view(),refused:e.text}}
+  }
   close(){
     if(this.closing)return this.closing
     this.closed=true

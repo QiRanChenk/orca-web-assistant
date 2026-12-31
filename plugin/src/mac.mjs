@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {problem,reserveDirectory,startChild} from './channel.mjs'
 import {verifyBundle,runFile,desktopHealth,anonymousHello} from './probes.mjs'
 import {external,loopback} from './contract.mjs'
+import {rulebook} from './rulebook.mjs'
 
 import {verifyOrigin,cli} from './identity.mjs'
 const node='/opt/homebrew/opt/node@22/bin/node'
@@ -16,8 +17,10 @@ export function production(notify){
     const {home,user,env,profile,owner:parent,valid}=identity
     const shared=path.join(home,'Library/Application Support')
     const support=path.join(shared,'__OWA_STORAGE_LOCAL__')
+    const book=rulebook(path.join(shared,'__OWA_STORAGE_RECEIPTS__'))
     const bundle=path.join(home,'Applications/Orca 网页助手.app')
     return {
+      rules:{view:()=>{if(!valid())throw problem('unsafe');return book.view()},change:async op=>{if(!valid())throw problem('unsafe');return book.change(op)}},
       acquire:()=>{if(!valid())throw problem('unsafe');return reserveDirectory(support)},
       async verify(signal){
         const entry=await verifyBundle(bundle,env,signal)

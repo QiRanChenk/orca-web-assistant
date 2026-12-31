@@ -86,7 +86,7 @@ async function main(){
  say(c,`:codex-file-citation{path="${plain}" purpose="source"} [代码](${plain}:12) :codex-file-citation{path="${plain} [相对](out/图.pdf) [网站](https://example.com/a.pdf)`);
  v=await u.chat(b,c);e=v.entries.at(-1);ok('参考出处与残缺引用不当作交付',!e.files.length&&e.refs.some(r=>/引用/.test(r.reason))&&e.text.includes('代码')&&!e.text.includes('[本机路径]')&&!e.text.includes('citation'));
  say(c,`[记录](<${secret}>) [报告](<${plain}>)`);v=await u.chat(b,c);e=v.entries.at(-1);
- await refused(u.act('chatFile',{...x,message:e.key,file:e.files.find(f=>f.name==='记录.txt').id,offset:0}),/密钥或密码/);ok('文件内容含密钥时拦截');
+ await refused(u.act('chatFile',{...x,message:e.key,file:e.files.find(f=>f.name==='记录.txt').id,offset:0}),/疑似密钥/);ok('文件内容含密钥时拦截');
  const zip=write(home+'/Documents/项目/源码.zip',(()=>{const n=Buffer.from('app/.env'),h=Buffer.alloc(46);h.writeUInt32LE(0x02014b50,0);h.writeUInt16LE(n.length,28);const t=Buffer.alloc(22);t.writeUInt32LE(0x06054b50,0);t.writeUInt32LE(46+n.length,12);t.writeUInt32LE(4,16);return Buffer.concat([Buffer.from('PK\x03\x04'),h,n,t])})());
  await wait(5);say(c,`[源码](<${zip}>)`);v=await u.chat(b,c);e=v.entries.at(-1);await refused(u.act('chatFile',{...x,message:e.key,file:e.files[0].id,offset:0}),/压缩包内含密钥/);ok('压缩包内含密钥时拦截');
  // 五，同名多版本、覆盖、打开文件。

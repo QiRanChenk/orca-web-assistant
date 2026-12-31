@@ -4,7 +4,7 @@
 const path=require('node:path');
 const {check}=require('./base.cjs');
 const {verdict}=require('./versions.cjs');
-const {REASONS,extOf,shownName}=require('./delivery.cjs');
+const {REASONS,explain,extOf,shownName}=require('./delivery.cjs');
 const PAGE=2*1024*1024,SHEET=1024*1024,ONE=10*1024*1024,ALL=32*1024*1024,COUNT=120,PACK=2*1024*1024;
 const PIC=/\.(?:png|jpe?g|gif|webp|avif|bmp|svg|ico)$/i,FONT=/\.(?:woff2?|ttf|otf)$/i,CSS=/\.css$/i;
 const MIME={'.ico':'image/x-icon','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.otf':'font/otf'};
@@ -45,7 +45,7 @@ class Page{
    // 只认原稿所在目录之内的文件，或在同一范围内另行交付的文件。
    if(!p.startsWith(this.dir+'/')&&(this.f.strictPage||!this.peers.has(p))){why='不在本次交付范围';break}
    const s=this.inspect(p);
-   if(s.reason){if(s.reason!=='gone'){why=s.reason==='sensitive'?'名称涉及敏感资料':s.reason==='link'?'是快捷方式':'不在可读取的位置';break}continue}
+   if(s.reason){if(s.reason!=='gone'){why=s.reason.startsWith('rule:')?explain(s.reason).replace(/。$/,''):s.reason==='sensitive'?'名称涉及敏感资料':s.reason==='link'?'是快捷方式':'不在可读取的位置';break}continue}
    if(s.size>ONE||types===CSS&&s.size>SHEET){why='文件过大';break}
    const part={path:p,size:s.size,signature:s.signature,mime:MIME[path.extname(p).toLowerCase()]||extOf(p)?.mime||'',preview:extOf(p)?.preview||'',late:verdict(s,this.f.at).edited};
    return part;

@@ -33,14 +33,14 @@ good['默认声明.xlsx']=ooxml('xlsx',{types:'\ufeff'+X+'<Types><Default Extens
 const bad={
  '夹带环境.docx':[ooxml('docx',{extra:[['word/.env','A=1']]}),/密钥或环境配置/],'夹带证书.xlsx':[ooxml('xlsx',{extra:[['xl/media/a.pem','x']]}),/密钥或环境配置/],
  '夹带私钥名.docx':[ooxml('docx',{extra:[['word/id_rsa','x']]}),/密钥|敏感/],'正文私钥.docx':[ooxml('docx',{text:PEM}),/文字内容中检测到/],
- '拆开的密码.docx':[ooxml('docx',{text:'pass</w:t></w:r><w:r><w:t>word=demo-value-9988'}),/文字内容中检测到/],'自定义部件.docx':[ooxml('docx',{extra:[['customXml/item1.xml','<a>api_key=demo-value-9988</a>']]}),/文字内容中检测到/],
+ '拆开的密码.docx':[ooxml('docx',{text:'pass</w:t></w:r><w:r><w:t>word=demo-value-9988'}),/疑似密码/],'自定义部件.docx':[ooxml('docx',{extra:[['customXml/item1.xml','<a>api_key=demo-value-9988</a>']]}),/疑似密钥/],
  '越界.docx':[ooxml('docx',{extra:[['word/../../a.xml','<a/>']]}),/越界路径/],'宏.docx':[ooxml('docx',{extra:[['word/vbaProject.bin','x']]}),/文档含宏/],
  '宏类型.docx':[ooxml('docx',{types:X+'<Types><Override PartName="/word/document.xml" ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/></Types>'}),/文档含宏/],
  '嵌入.pptx':[ooxml('pptx',{extra:[['ppt/embeddings/表.xlsx','x']]}),/内嵌了其他文件/],'控件.docx':[ooxml('docx',{extra:[['word/activeX/activeX1.xml','<a/>']]}),/内嵌/],
  '伪装.docx':[zip([['_rels/.rels','x'],['随便.txt','x']]),/隐藏文件/],'缺主件.docx':[ooxml('docx',{drop:'word/document.xml'}),/隐藏文件/],'主件不符.docx':[ooxml('docx',{main:'<html/>'}),/隐藏文件/],
  '类型不符.docx':[ooxml('docx',{kind:'spreadsheetml.sheet'}),/隐藏文件/],'关系外链.docx':[ooxml('docx',{rels:X+'<Relationships><Relationship Type="'+REL+'" Target="word/document.xml" TargetMode="External"/></Relationships>'}),/隐藏文件/],
  '改名.xlsx':[ooxml('docx'),/隐藏文件/],'重名.docx':[ooxml('docx',{extra:[['WORD/Document.xml','x']]}),/结构不完整/],
- '宏.odt':[odf('text',{extra:[['Basic/Standard/a.xml','<a/>']]}),/文档含宏/],'对象.odt':[odf('text',{extra:[['Object 1/content.xml','<a/>']]}),/内嵌/],'假.odt':[zip([['mimetype','text/plain',true],['settings.xml','x']]),/敏感资料/],
+ '宏.odt':[odf('text',{extra:[['Basic/Standard/a.xml','<a/>']]}),/文档含宏/],'对象.odt':[odf('text',{extra:[['Object 1/content.xml','<a/>']]}),/内嵌/],'假.odt':[zip([['mimetype','text/plain',true],['settings.xml','x']]),/含“settings\.”/],
  '夹带.epub':[epub([['OEBPS/key.pem','x']]),/密钥或环境配置/],'环境.zip':[zip([['a/.env','x']]),/压缩包内含密钥或环境配置/],'隐藏.zip':[zip([['a/.cache','x']]),/隐藏文件/],
  '假杂项.zip':[zip([['.DS_Store','token']]),/隐藏文件/],'假资源.zip':[zip([['__MACOSX/._a.png','x']]),/隐藏文件/],'资源对应密钥.zip':[zip([['__MACOSX/a/._server.pem',AD]]),/密钥或环境配置/],
  '资源含私钥.zip':[zip([['__MACOSX/._a.png',Buffer.concat([AD,Buffer.from(PEM)])]]),/检测到/],'套壳.zip':[zip([['_rels/.rels','x'],['word/settings.xml','x']]),/隐藏文件/]};

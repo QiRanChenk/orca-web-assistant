@@ -24,8 +24,8 @@ PLACEHOLDER = re.compile(r'__OWA_[A-Z0-9_]+?__')
 SERVICE_FILES = {
     'connector.py', 'wire.py', 'supervise.py', 'policy_check.py', 'deployment.cjs', 'history.cjs', 'menu.cjs',
     'release.json', 'runtime.cjs', 'start.cjs',
-    *('lib/' + n + '.cjs' for n in ('archives base core delivery files folders http identity masks messages orca pages '
-                                    'policy replies scenes selection uploads versions work-screen').split()),
+    *('lib/' + n + '.cjs' for n in ('archives base core delivery files folders gate http identity masks messages orca pages '
+                                    'policy replies rules scenes selection uploads versions work-screen').split()),
     *('web/' + n for n in 'office.js app.js icons.js index.html layout.css safe-url.js'.split()),
 }
 

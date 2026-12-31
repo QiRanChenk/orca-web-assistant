@@ -2,6 +2,7 @@ import {atom, Badge, Box, Button, Callout, Heading, IconButton, plugin, read, Ro
  shell, Stack, Text, type PanelContext} from 'orca'
 import {loopback,external,version,revision} from './contract.mjs'
 import {action,available,canControl,desktopText,edgeText,localText,relayText,wantsStop,type Snapshot} from './protocol'
+import {Rules,loadRules} from './rules'
 
 const state=atom<Snapshot|null>(null)
 const retired=atom<string[]>([])
@@ -18,9 +19,10 @@ function accept(s:Snapshot){
  set(state,s)
 }
 export function setup(ctx:PanelContext){
- ctx.subscriptions.push(plugin.on('assistant.changed',accept))
+ ctx.subscriptions.push(plugin.on('assistant.changed',s=>{accept(s);if(s.local!=='unavailable')void loadRules(ctx.signal)}))
  void plugin.request('assistant.state',undefined,{signal:ctx.signal}).then(s=>{
-  if(!ctx.signal.aborted)accept(s)
+  if(ctx.signal.aborted)return
+  accept(s);if(s.local!=='unavailable')void loadRules(ctx.signal)
  }).catch(()=>{if(!ctx.signal.aborted)set(feedback,'后台没有响应，请重新检测。')})
 }
 async function run(kind:'refresh'|'control'|'copy'){
@@ -33,7 +35,7 @@ async function run(kind:'refresh'|'control'|'copy'){
   if(kind==='copy'){
    const ok=await plugin.request('assistant.copy',{generation:s!.generation})
    set(feedback,ok?'已复制外网地址。':'复制失败，请手动复制下方地址。')
-  }else if(kind==='refresh')accept(await plugin.request('assistant.refresh'))
+  }else if(kind==='refresh'){accept(await plugin.request('assistant.refresh'));void loadRules()}
   else accept(await plugin.request('assistant.control',{generation:s!.generation,epoch:s!.epoch,run:!wantsStop(s!)}))
  }catch{
   set(feedback,kind==='copy'?'无法复制，请手动复制外网地址。':'操作未确认，请重新检测后再试。')
@@ -118,6 +120,7 @@ export default function Panel(){
    <Text muted size="sm">{problem}</Text>
   </Box>:null}
   {read(feedback)?<Callout tone={read(feedback)==='已复制外网地址。'?'success':'warning'}>{read(feedback)}</Callout>:null}
+  {noHost?null:<Rules generation={s.generation}/>}
   <Text size="sm" muted>{'网页 '+version+' · 修订 '+revision+(external?' · 外网独立运行':'')}</Text>
  </Stack>
 }

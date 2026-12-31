@@ -1,8 +1,8 @@
 import {defineCheck} from 'orca/testing'
-import {example} from './samples'
-import type {Snapshot} from './protocol'
-function scenario(patch:Partial<Snapshot>,theme:'light'|'dark'='light'){
- return {theme,requests:{'assistant.state':()=>example(patch)}}
+import {example,listed,sampleRules} from './samples'
+import type {RulesView,Snapshot} from './protocol'
+function scenario(patch:Partial<Snapshot>,theme:'light'|'dark'='light',rules:Partial<RulesView>={}){
+ return {theme,requests:{'assistant.state':()=>example(patch),'assistant.rules':()=>sampleRules(rules)}}
 }
 export default defineCheck({
  '双端就绪':scenario({}),
@@ -15,5 +15,8 @@ export default defineCheck({
  '签名不符':scenario({local:'package',owned:false}),
  '版本变化':scenario({desktop:'version',local:'version',owned:false}),
  '原程序断联':scenario({local:'unresponsive'}),
+ '文件规则':scenario({},'dark',listed),
+ '文件规则浅色':scenario({},'light',{...listed,standard:false}),
+ '规则文件损坏':scenario({},'dark',{damaged:true}),
  '离线检查保护':{}
 })

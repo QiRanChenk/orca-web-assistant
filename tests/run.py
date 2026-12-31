@@ -32,7 +32,7 @@ OFFLINE = '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(a
 ROLES = ('menu', 'connector')
 # Suites that share the small synthetic desktop in fixture.cjs / init.cjs.
 SHARED = ('multi-device multi-device-files reply-edges owner-cases attachment-limits delivery-files delivery-places identity-binding '
-          'entry-isolation new-chat-reuse masked-paths pending-items question-review reply-once answer-format unopened-chat office-documents file-versions').split()
+          'entry-isolation new-chat-reuse masked-paths pending-items question-review reply-once answer-format unopened-chat office-documents file-versions file-rules').split()
 # Suites that bind their own temporary home.
 ALONE = 'delivery-bundles delivery-text-paths scene-images page-preview delivery-security revocation'.split()
 # PDF pages are rendered by a system helper that the offline sandbox would block.
@@ -42,7 +42,7 @@ TIMED = {'page-preview', 'scene-images', 'delivery-files'}
 VIEWS = (('chrome', '桌面'), ('chrome', '手机'), ('webkit', '手机'))
 BROWSER = {
     'general': [], 'review': ['--review', '--review-office'], 'delivery-inline': ['--scenes', '--delivery-inline'], 'reply': ['--reply'],
-    'delivery-zip': ['--scenes', '--delivery-zip'], 'delivery-folders': ['--scenes', '--delivery-folders'], 'steer-before-reply': ['--recovery'],
+    'delivery-zip': ['--scenes', '--delivery-zip'], 'delivery-folders': ['--scenes', '--delivery-folders'], 'file-rules': ['--scenes', '--file-rules'], 'steer-before-reply': ['--recovery'],
     'send-recovery': ['--recovery'], 'steer': ['--steer', '--with-previews'], 'scene-history': ['--scenes'], 'scenes': ['--scenes'],
     'refs': ['--refs'], 'new-chat': ['--sequence'], 'office-chat': ['--office-chat', '--narrow'], 'office-guard': ['--office-chat', '--narrow', '--office-guard'],
     'auto-refs': ['--office-chat', '--auto-refs'], 'office-reply': ['--office-reply'], 'card': ['--office-reply', '--card'],

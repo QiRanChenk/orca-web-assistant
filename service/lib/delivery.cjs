@@ -3,11 +3,11 @@
 // 时间与文件状态逐项核验。浏览器只持有不透明标识，不能提供路径，也收不到路径。
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
 const {crc32}=require('node:zlib'),{createHash}=require('node:crypto');
-const {check,digest,clean}=require('./base.cjs');
+const {check,digest,clean,Failure}=require('./base.cjs');
 const {inspectArchive}=require('./archives.cjs');
+const gate=require('./gate.cjs');
 const {contents,frozen,MIDWAY}=require('./versions.cjs');
 const WHOLE=8*1024*1024,LARGEST=1024*1024*1024,CHUNK=2*1024*1024,TEXT=2*1024*1024;
-const forbid=/(?:^|\/)(?:\.|~)|[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ue000-\ue0ff\\]|(?:^|\/)(?:ssh|gpg|gnupg|aws|keys?|certs?|certificates?|secrets?|tokens?|private|keystore|identity|accounts?|钱包|凭证|登录|认证|账户|钥匙串)(?:[ _.-]|\/|$)|\.(?:key|crt|cer|der|p12|pfx|pem|kdbx?|jks|gpg|asc|p7b|p7c|p8|p7s|mobileprovision|ovpn|csr|keystore|jceks|pkcs(?:7|8|12)|pub|ppk|crl|keytab|db|sqlite\d*|pse|srl|truststore|keychain|cert|mobileconfig|bks|jwk|jwks|pki|passwd|netrc)(?:\.|\/|$)|id_(?:ecdsa|dsa)|签名证书|凭证|凭据|证件|身份证|信用卡|银行卡|密码本|通讯录|病历|备份|机密|证书|私钥|账号|口令|密码|账密|密钥|令牌|__OWA_PRIVATE_WORD__|验证码|(?:auth[_-]?key|private[ _-]?key|(?:^|\/)session[_.-]|wallet|keyfile|keypair|keyring|token|secret|passw|credential|signing[_ -]?key|recovery[_ -]?code|account[_ -]?info|api[_-]?key|privatekey|keychain|id_rsa|id_ed25519|oauth|casdoor|cookie|\.pem|config\.|settings\.|\.env)/i;
 const table=(mime,preview,names)=>names.split(' ').map(x=>['.'+x,{mime,preview}]);
 const TYPES=new Map([
  ...[['png','png'],['jpg','jpeg'],['jpeg','jpeg'],['webp','webp'],['gif','gif'],['avif','avif'],['bmp','bmp'],['svg','svg+xml']].map(([x,m])=>['.'+x,{mime:'image/'+m,preview:'image'}]),
@@ -18,17 +18,22 @@ const TYPES=new Map([
 ]);
 const REASONS={
  gone:'原文件已移动或删除。',changed:'交付后文件被改动或换成了其他版本，不能当作当时的交付件。',
- place:'文件不在可交付的位置（隐藏、系统、临时或外接目录）。',sensitive:'文件名或所在目录可能涉及敏感资料，已拦截。',
+ place:'文件不在可交付的位置（隐藏、系统、临时或外接目录）。',sensitive:'文件或所在目录属于密钥、凭据或敏感资料，固定拦截，不能放行。',
  link:'这里指向的是快捷方式或别处的文件，已拦截。',folder:'这是文件夹。请让助手打包成 ZIP 再交付。',
  type:'此文件类型不在可交付范围。',large:'文件超过 1 GB，请在电脑上取用。',empty:'文件是空的。',owner:'文件权限设置不符合要求，已拦截。',
  time:'记录缺少可核对的交付时间。',cited:'助手只是引用了这份资料，没有把它作为成品交付。',other:'文件属于其他会话，不能在这里打开。',
  relative:'助手没有写明文件的完整位置，无法核对。',cut:'这处文件引用不完整，无法核对。',record:'找不到这份文件的交付记录，无法核对来源，不提供下载。',web:'这里引用的是网址，不是文件。',
  past:'原图后来被改动、移走或不在可读取的位置，且没有保存当时的副本。'
 };
+// 命中可调规则时，原因里直接带着说明。
+const explain=reason=>gate.ruled(reason)||REASONS[reason];
 const nameOf=p=>path.basename(p).normalize('NFC');
 const extOf=p=>TYPES.get(path.extname(p).toLowerCase());
-const allowedName=n=>typeof n==='string'&&n.length>0&&Buffer.byteLength(n)<=255&&n===path.basename(n)&&!forbid.test(n.normalize('NFKC'));
+const plainName=n=>typeof n==='string'&&n.length>0&&Buffer.byteLength(n)<=255&&n===path.basename(n)&&!gate.judge(n)?.fixed;
+const allowedName=n=>plainName(n)&&!gate.judge(n);
+// shownName 按当前规则决定名称能否显示。entryName 只看固定保护，可调规则由 inspect 判断并说明。
 const shownName=p=>{const n=typeof p==='string'?nameOf(p):'';return allowedName(n)?n:''};
+const entryName=p=>{const n=typeof p==='string'?nameOf(p):'';return plainName(n)?n:''};
 
 const delivered=/^[^/]+\/(?!(?:memory|skills|logs)\/).+/i;
 // 放宽交付目录名之后，仍按整段目录名排除本机配置、运行数据和部署工程。只看目录，不误伤「配置单.pdf」这类文件名。
@@ -66,34 +71,38 @@ class Locator{
   return s;
  }
  // 不读盘，仅判断位置是否允许。会话预览目录由 Orca 以会话标识的摘要命名，只认当前会话自己的目录。
- place(p,mode,chat){
-  if(typeof p!=='string'||!p.startsWith('/')||p.length>1000||p!==path.resolve(p))return 'place';
-  if(p.startsWith(this.base)||!p.startsWith(this.home))return 'place';
+ place(p,mode,chat){return this.locate(p,mode,chat).bad}
+ // 可调的名称规则。只在位置合规、确有此文件之后才判断。
+ ruled(p,mode,chat,folder=false){const {bad,rest}=this.locate(p,mode,chat);return bad?null:gate.judge(rest+(folder?'/':''))}
+ locate(p,mode,chat){
+  const no=bad=>({bad});
+  if(typeof p!=='string'||!p.startsWith('/')||p.length>1000||p!==path.resolve(p))return no('place');
+  if(p.startsWith(this.base)||!p.startsWith(this.home))return no('place');
   let rest;
-  if(mode==='delivery'&&!this.project(p.slice(this.home.length))&&!this.apps.some(x=>p.startsWith(x+'chat-scratch/')))return 'place';
+  if(mode==='delivery'&&!this.project(p.slice(this.home.length))&&!this.apps.some(x=>p.startsWith(x+'chat-scratch/')))return no('place');
   const app=this.apps.find(x=>p.startsWith(x));
   if(app&&!p.startsWith(this.bots)){
    rest=p.slice(app.length);
    const [area,owner,...tail]=rest.split('/');
    if(area==='chat-scratch'){
-    if(!tail.length)return 'place';
-    if(typeof chat!=='string'||owner!==require('node:crypto').createHash('sha256').update(chat).digest('hex').slice(0,32))return 'other';
+    if(!tail.length)return no('place');
+    if(typeof chat!=='string'||owner!==require('node:crypto').createHash('sha256').update(chat).digest('hex').slice(0,32))return no('other');
     rest=tail.join('/');
-   }else if(!['images','files','image','document'].includes(mode)||!managed.test(rest))return 'place';
+   }else if(!['images','files','image','document'].includes(mode)||!managed.test(rest))return no('place');
   }else if(p.startsWith(this.generated)){
    rest=p.slice(this.generated.length);
-   if(!/^[\w-]+\/[\w.-]+$/.test(rest)||extOf(p)?.preview!=='image')return 'place';
+   if(!/^[\w-]+\/[\w.-]+$/.test(rest)||extOf(p)?.preview!=='image')return no('place');
   }else if(p.startsWith(this.bots)){
-   rest=p.slice(this.bots.length);if(!delivered.test(rest)||rest.split('/').length<3)return 'place';
+   rest=p.slice(this.bots.length);if(!delivered.test(rest)||rest.split('/').length<3)return no('place');
   }else{
    rest=p.slice(this.home.length);
-   if(/^(?:Library|Applications)(?:\/|$)/i.test(rest)||rest.split('/').length<2||/(?:^|\/)\./.test(rest))return 'place';
+   if(/^(?:Library|Applications)(?:\/|$)/i.test(rest)||rest.split('/').length<2||/(?:^|\/)\.[^/]*\//.test(rest))return no('place');
   }
   const plain=rest.normalize('NFKC');
-  if(/(?:^|\/)\./.test(plain))return 'place';
-  if(forbid.test(plain)||operational.test(plain+'/')||/(?:^|\/)(?:钥匙|认证信息|签发|私密资料|内部资料|数据仓库|软件包|Keychains?|Caches?|vault|secrets?|cert(?:s|ificates?)?|auth|sessions?|security|configurations?|build|dist|vendor|target|venv)(?:\/|$)/i.test(plain))return 'sensitive';
-  if(Buffer.byteLength(path.basename(p))>255)return 'place';
-  return '';
+  if(/(?:^|\/)\.[^/]*\//.test(plain))return no('place');
+  if(gate.judge(rest)?.fixed||operational.test(plain+'/')||/(?:^|\/)(?:钥匙|认证信息|签发|私密资料|内部资料|数据仓库|软件包|Keychains?|Caches?|vault|secrets?|cert(?:s|ificates?)?|auth|sessions?|security|configurations?|build|dist|vendor|target|venv)(?:\/|$)/i.test(plain))return no('sensitive');
+  if(Buffer.byteLength(path.basename(p))>255)return no('place');
+  return {bad:'',rest};
  }
  // 返回文件状态或明确原因。位置不合规时不接触磁盘，避免借引用探测别处文件是否存在。
  inspect(p,mode,chat,downloadFallback=false){
@@ -111,6 +120,9 @@ class Locator{
   if(!t||['images','image'].includes(mode)&&t.preview!=='image')return {reason:'type'};
   if(!s.isFile()||s.uid!==process.getuid()||s.nlink!==1||s.mode&0o022)return {reason:'owner'};
   if(s.size<1)return {reason:'empty'};if(s.size>LARGEST)return {reason:'large'};
+  // 命中可调规则的文件，内容摘要在放行名单里才继续。
+  const hit=this.ruled(p,mode,chat)||gate.oversize(s.size);
+  if(hit&&!gate.cleared(p,s)){gate.note(p,s,hit);return {reason:gate.soft(hit)}}
   return {...(generic?{opaque:true}:{}),modified:Math.floor(s.mtimeMs),mime:t.mime,preview:t.preview,size:s.size,signature:contents(s),version:contents(s),
    written:Math.floor(Math.max(s.birthtimeMs,s.mtimeMs)),moved:Math.floor(s.ctimeMs)};
  }
@@ -280,10 +292,10 @@ function scrub(text,max=50000){
 const tidy=t=>t.replace(/!?\[([^\]\n]{0,300})\]\(<?\[(?:本机路径|路径已隐藏|受限内容)\][^\n)]{0,3}\)?/g,(_,s)=>(s||'文件')+'（转述的文件，未附原件）')
  .replace(/:codex-file-citation\{[^}\n]*\}?/g,'（转述的文件，未附原件）').replace(/^[ \t]*::orca-visual\{[^\n]*$/gm,'（转述的预览，未附原件）');
 
-const hard=/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----|github_pat_[\w-]{15,}|(?:sk-proj-|sk-ant-|gh[pousr]_|xox[baprs]-)[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16}(?![A-Za-z0-9])/;
-const values=/(?:client_secret|api[_-]?key|access_token|refresh_token|passwd|password)["']?\s*[:=]\s*["']?[^\s"'<>;,(){}]{6,}|(?:\u5bc6\u7801|\u53e3\u4ee4|\u5bc6\u94a5|\u79c1\u94a5)\s*[:=：]\s*[!-;=?-~]{6,}|bearer\s+[A-Za-z0-9+./_=-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}/i;
-const packed=/(?:^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[^/]*)?|\.npmrc|\.netrc|\.git-credentials|id_(?:rsa|ed25519|ecdsa|dsa)|[^/]*\.(?:pem|p12|pfx|keychain|keychain-db|jks|kdbx)|credentials(?:\.json)?)$/i;
+const SECRET='内容里有真实私钥、平台密钥或登录令牌，固定拦截，不能放行。请让助手另存脱敏版本。';
 const refuse=(ok,text)=>check(ok,409,'file',text);
+// 规则拦下的错误带 rule 标记，目录和打包据此略过这一件并说明，不当作读取失败。
+function barred(text){throw Object.assign(new Failure(409,'file',text),{rule:text})}
 async function part(h,size,at){
  const b=Buffer.alloc(size);let n=0;
  while(n<size){const {bytesRead}=await h.read(b,n,size-n,at+n);check(bytesRead>0,409,'file',MIDWAY);n+=bytesRead}
@@ -292,7 +304,7 @@ async function part(h,size,at){
 // Word cards represent members of the delivered ZIP. Never resolve the archive
 // member name as a filesystem path. Ambiguous or unsupported archives get no list.
 const MB=1024*1024,docLimit=16*MB,archiveLimit=128*MB;
-function zipEntries(tail,size,read){
+function zipEntries(tail,size,read,free=false){
  const at=tail.lastIndexOf(Buffer.from('504b0506','hex'));
  if(size>archiveLimit||at<0||at+22>tail.length||at+22+tail.readUInt16LE(at+20)!==tail.length||
     tail.readUInt32LE(at+4)!==0||tail.readUInt16LE(at+8)!==tail.readUInt16LE(at+10))return [];
@@ -307,9 +319,10 @@ function zipEntries(tail,size,read){
   if(!n||n>768||end>d.length||flag&~0x080e||![0,8].includes(method)||mode&&![0x4000,0x8000].includes(mode)||
      off+30+n+data>from||plain>docLimit||data>docLimit+65536||plain>Math.max(1,data)*256||(!method&&plain!==data))return [];
   const raw=d.subarray(i+46,i+46+n),full=new TextDecoder('utf-8',{fatal:true}).decode(raw);
-  if(!Buffer.from(full).equals(raw)||full.includes('\\')||full.startsWith('/')||full.includes(':')||forbid.test(full.normalize('NFKC'))||packed.test(full))return [];
+  if(!Buffer.from(full).equals(raw)||full.includes('\\')||full.startsWith('/')||full.includes(':'))return [];
+  const hit=gate.judge(full);if(hit&&(hit.fixed||!free))return [];
   const dir=full.endsWith('/'),pieces=(dir?full.slice(0,-1):full).split('/');
-  if(pieces.length>10||pieces.some(k=>!allowedName(k)||/[\/\\:]/.test(k.normalize('NFKC'))||k.trim()!==k)||dir&&(data||plain)||!dir&&mode===0x4000)return [];
+  if(pieces.length>10||pieces.some(k=>!plainName(k)||/[\/\\:]/.test(k.normalize('NFKC'))||k.trim()!==k)||dir&&(data||plain)||!dir&&mode===0x4000)return [];
   if((total+=plain)>archiveLimit)return [];
   // Local headers and central records must describe exactly the same member.
   const h=read(30+n,off);
@@ -375,7 +388,7 @@ class Delivery{
  // 每次访问都在打开后的同一文件句柄上核对，读取前后各核对一次。
  async open(f,work){
   const upload=f?.trust==='input',id=upload?frozen:contents;
-  const same=()=>{const s=this.inspect(f);refuse(!s.reason,REASONS[s.reason]||REASONS.record);return s.signature===f.signature};
+  const same=()=>{const s=this.inspect(f);if(gate.ruled(s.reason))barred(gate.ruled(s.reason));refuse(!s.reason,REASONS[s.reason]||REASONS.record);return s.signature===f.signature};
   refuse(f&&same(),MIDWAY);
   const h=await fs.promises.open(f.path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK)
    .catch(e=>refuse(false,['EPERM','EACCES'].includes(e.code)?'家中电脑的系统权限不允许网页服务读取这个文件夹。':REASONS.gone));
@@ -385,7 +398,7 @@ class Delivery{
    for(let n=0;n<4;n++){
     const before=await h.stat();
     refuse(id(before)===f.signature&&same(),MIDWAY);
-    const hash=upload?'':await this.scan(h,f,frozen(before));
+    const hash=upload?'':await this.scan(h,f,before);
     const value=await work(h,hash),after=await h.stat();
     refuse(id(after)===f.signature&&same(),MIDWAY);
     if(frozen(before)===frozen(after))return value;
@@ -411,7 +424,7 @@ class Delivery{
      refuse(answer&&answer.engine.bytesWritten===e.compressed,REASONS.record);bytes=answer.buffer;
     }
     refuse(bytes.length===e.size&&(crc32(bytes)>>>0)===e.crc,REASONS.record);
-    refuse(!hard.test(bytes.toString('latin1')),REASONS.sensitive);
+    if(gate.secretText(bytes.toString('latin1'),false))barred(SECRET);
     return Buffer.from(bytes.subarray(offset,offset+(ask.offset===undefined?e.size:CHUNK)));
    });
    return {data,mime:'application/octet-stream',image:false};
@@ -419,13 +432,14 @@ class Delivery{
  }
  entries(f){
   if(!f.confirmed||f.size>archiveLimit||f.size<22||this.inspect(f).signature!==f.signature)return [];
-  const key=digest(f.path+'\0'+f.signature),old=this.lists.get(key);if(old)return old;
+  let free=false;try{const s=fs.lstatSync(f.path);free=contents(s)===f.signature&&gate.cleared(f.path,s)}catch{return []}
+  const key=digest([f.path,f.signature,gate.current().stamp,free].join('\0')),old=this.lists.get(key);if(old)return old;
   let rows=[];
   try{
    const fd=fs.openSync(f.path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
    try{
     const read=(n,at)=>{const b=Buffer.alloc(n);let k=0;while(k<n){const r=fs.readSync(fd,b,k,n-k,at+k);if(!r)throw Error();k+=r}return b},n=Math.min(f.size,66000);
-    if(contents(fs.fstatSync(fd))===f.signature)rows=zipEntries(read(n,f.size-n),f.size,read);
+    if(contents(fs.fstatSync(fd))===f.signature)rows=zipEntries(read(n,f.size-n),f.size,read,free);
     if(contents(fs.fstatSync(fd))!==f.signature||this.inspect(f).signature!==f.signature)rows=[];
    }finally{fs.closeSync(fd)}
   }catch{rows=[]}
@@ -434,25 +448,34 @@ class Delivery{
  }
  bytes(f,max=f.size){return this.open(f,h=>part(h,Math.min(f.size,max),0))}
  altered(p,signature){return !!this.seen.get(digest(p+'\0'+signature))?.altered}
- async scan(h,f,state){
-  const key=digest(f.path+'\0'+state);let row=this.scans.get(key);
+ // 结果按规则版本分开记，规则一改就重新算。never 是固定保护，soft 是可以放行的那一条。
+ async scan(h,f,before){
+  const state=frozen(before),key=digest([f.path,state,gate.current().stamp].join('\0'));let row=this.scans.get(key);
   if(!row){
-   const sum=createHash('sha256');let bad='';const text=f.opaque||['text','html','markdown','csv'].includes(f.preview)||f.mime==='image/svg+xml',step=4*1024*1024;
-   for(let at=0;at<f.size&&!bad;at+=step){
+   const sum=createHash('sha256');let never='',soft=null;const text=f.opaque||['text','html','markdown','csv'].includes(f.preview)||f.mime==='image/svg+xml',step=4*1024*1024;
+   for(let at=0;at<f.size&&!never;at+=step){
     const from=Math.max(0,at-512),raw=await part(h,Math.min(f.size,at+step)-from,from),s=raw.toString(text?'utf8':'latin1');
     sum.update(raw.subarray(at-from));
-    if(hard.test(s)||/-----BEGIN (?:[A-Z ]+ )?(?:CERTIFICATE|PUBLIC KEY)-----|^ssh-(?:rsa|ed25519) AAAA/m.test(s)||text&&values.test(s))bad='内容中检测到密钥或密码，已拦截。请让助手另存脱敏版本。';
+    if(gate.secretText(s,text))never=SECRET;else soft??=gate.softText(s,text);
    }
    const head=f.size>=4?(await part(h,4,0)).toString('latin1'):'';
-   if(!bad&&/\.key$/i.test(f.name)&&head!=='PK\x03\x04')bad=REASONS.type;
-   const inside=!bad&&head==='PK\x03\x04'?await inspectArchive((n,at)=>part(h,n,at),f.size,f.name||path.basename(f.path),{forbid,packed,hard,values}):'';
-   if(inside)bad=inside;
-   if(!bad&&inside===null&&(await zipNames(h,f.size)).some(n=>packed.test(n)||forbid.test(n.normalize('NFKC'))||/^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(n)))bad='压缩包内含密钥或环境配置文件，已拦截。请让助手重新打包。';
+   if(!never&&/\.key$/i.test(f.name)&&head!=='PK\x03\x04')never=REASONS.type;
+   if(!never&&head==='PK\x03\x04'){
+    const inside=await inspectArchive((n,at)=>part(h,n,at),f.size,f.name||path.basename(f.path),gate);
+    if(inside)never=inside.never;
+    if(inside)soft??=inside.soft;
+    else for(const n of await zipNames(h,f.size)){
+     const hit=gate.judge(n);
+     if(hit?.fixed||/^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(n)){never='压缩包内含密钥、凭据或越界路径，已拦截。请让助手重新打包。';break}
+     if(hit)soft??={key:hit.key,why:'压缩包里'+hit.why};
+    }
+   }
    if(this.scans.size>=600)this.scans.delete(this.scans.keys().next().value);
-   // 读完后文件若已有动静，这次结果不留用。
-   row={bad,hash:sum.digest('hex')};if(frozen(await h.stat())===state)this.scans.set(key,row);
+   // 固定拦截时没有读完，摘要不可用。读完后文件若已有动静，这次结果不留用。
+   row={never,soft,hash:never?'':sum.digest('hex')};if(frozen(await h.stat())===state)this.scans.set(key,row);
   }
-  refuse(!row.bad,row.bad);
+  if(row.never){gate.note(f.path,before,{fixed:true,key:'fixed',why:row.never.replace(/，已拦截。.*$|。$/s,'')});barred(row.never)}
+  if(row.soft&&!gate.released(row.hash,f.size)){gate.record(row.hash,f.size,f.path,row.soft);barred(gate.ruled(gate.soft(row.soft)))}
   // 修改时间和大小都没变，内容却不同：改完又把时间调了回去。
   const book=digest(f.path+'\0'+f.signature),old=this.seen.get(book);
   if(this.seen.size>=5000)this.seen.delete(this.seen.keys().next().value);
@@ -494,4 +517,4 @@ class Delivery{
   return ask.view==='pages'?{pages:found.pages,ratio:found.height/found.width}:{data:found.data};
  }
 }
-module.exports={contents,frozen,zipEntries,neutral,mention,reach,ends,SOURCE,Delivery,Locator,REASONS,TYPES,WHOLE,CHUNK,LARGEST,OPEN,SHUT,extract,scrub,tidy,strip,shownName,allowedName,extOf,contents,forbid};
+module.exports={contents,frozen,zipEntries,neutral,mention,reach,ends,SOURCE,Delivery,Locator,REASONS,TYPES,WHOLE,CHUNK,LARGEST,OPEN,SHUT,extract,scrub,tidy,strip,shownName,allowedName,extOf,explain,plainName,entryName};

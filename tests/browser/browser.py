@@ -145,6 +145,9 @@ async def run(phone):
       if '--office-chat' in sys.argv:
        from office_chat import verify
        return await verify(p,home,tag,tests,shot,wire,ok,records,add,scenario,sends,errs,offsite,OUT)
+      if '--file-rules'in sys.argv:
+       from file_rules import verify
+       return await verify(p,home,tag,tests,shot,wire,ok,errs,offsite,OUT,TARGET)
       if '--delivery-folders'in sys.argv:
        from delivery_folders import verify
        return await verify(p,home,tag,tests,shot,wire,ok,errs,offsite,OUT,TARGET)

@@ -5,14 +5,11 @@ const {inflateRaw}=require('node:zlib'),{crc32}=require('node:zlib');
 const MB=1024*1024,PART=24*MB,TOTAL=96*MB;
 const WHY={
  secret:'内含密钥或环境配置文件，已拦截。请让助手去掉后重新提供。',
- content:'文字内容中检测到密钥或密码，已拦截。请让助手另存脱敏版本。',
- hidden:'内含以点或波浪号开头的隐藏文件，已拦截。请让助手去掉后重新提供。',
- name:'内有名称涉及敏感资料的文件，已拦截。请让助手核对后重新提供。',
+ content:'文字内容中检测到真实私钥、平台密钥或登录令牌，已拦截。请让助手另存脱敏版本。',
  path:'内含越界路径，已拦截。请让助手重新打包。',
- macro:'文档含宏，网页不提供下载。请在电脑上打开，或让助手另存为不含宏的版本。',
- embed:'文档内嵌了其他文件，网页无法核对，暂不提供下载。请在电脑上打开，或让助手去掉嵌入对象。',
  broken:'文档内部结构不完整或过大，无法核对，已拦截。请让助手重新保存。'
 };
+const SOFT={macro:{key:'macro',why:'文档含宏'},embed:{key:'embed',why:'文档内嵌了其他文件，无法逐个检查'}};
 const ENTITY=[['&lt;','<'],['&gt;','>'],['&quot;','"'],['&apos;',"'"],['&amp;','&']];
 const plainText=xml=>ENTITY.reduce((s,[a,b])=>s.replaceAll(a,b),xml.replace(/<\/(?:\w+:)?(?:p|tr|row|si|h|c|table-row)>/g,'\n').replace(/<[^>]*>/g,''));
 // 读目录表。任何对不上的地方返回 null，不猜。
@@ -76,38 +73,41 @@ async function litter(m,get){
  if(/^thumbs\.db$/i.test(base))return await magic('d0cf11e0a1b11ae1')?{as:''}:null;
  return null;
 }
-// rules 由 delivery.cjs 传入，仍是原来的同一套名称和内容规则。返回空串表示通过。
-async function inspectArchive(read,size,name,rules){
+// gate 是统一的文件规则。返回 null 表示目录表读不通，由调用方改查名称。
+// never 是固定保护，一遇到就停。soft 是可以单件放行的第一条，记下后继续查完，免得放行时漏掉私钥。
+async function inspectArchive(read,size,name,gate){
  const ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase(),rows=await members(read,size);
- const office=ext in OOXML||/^o[td][tspg]$/.test(ext),say=k=>(office?'文档':'压缩包')+WHY[k].replace(/^文档/,'');
+ const office=ext in OOXML||/^o[td][tspg]$/.test(ext),where=office?'文档':'压缩包',say=k=>({never:where+WHY[k].replace(/^文档/,''),soft:null});
  // 目录表读不通：办公文档不放行，其余沿用原先的名称检查。
  if(!rows)return office?say('broken'):null;
- let used=0;const get=async m=>{if((used+=m.size)>TOTAL)return null;return content(read,size,m)};
- const type=await identify(rows,get,ext);
- if(type?.macro)return say('macro');
+ let used=0,soft=null;const get=async m=>{if((used+=m.size)>TOTAL)return null;return content(read,size,m)};
+ const type=await identify(rows,get,ext),hold=hit=>{soft??={key:hit.key,why:where+'里'+hit.why.replace(/^内容里/,'')}};
+ if(type?.macro)soft=SOFT.macro;
  for(const m of rows){
   const n=m.name.normalize('NFKC');
   if(/^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)|\\/i.test(n))return say('path');
-  if(type?.standard(m.name))continue;
-  if(rules.packed.test(m.name))return say('secret');
-  if(!rules.forbid.test(n))continue;
+  if(type?.standard?.(m.name))continue;
+  let hit=gate.judge(m.name);
+  if(hit?.fixed)return say('secret');
+  if(!hit)continue;
   const junk=type?null:await litter(m,get);
-  if(junk&&(!junk.as||!rules.packed.test(junk.as)&&!rules.forbid.test(junk.as.normalize('NFKC')))){
-   if(junk.data&&rules.hard.test(junk.data.toString('latin1')))return say('content');
-   continue;
+  if(junk){
+   if(junk.data&&gate.secretText(junk.data.toString('latin1'),false))return say('content');
+   hit=junk.as?gate.judge(junk.as):null;
+   if(hit?.fixed)return say('secret');
   }
-  if(junk?.as)return say(rules.packed.test(junk.as)?'secret':'name');
-  return say(/\.(?:key|crt|cer|der|p8|p7s|gpg|asc|ppk|jwk|jwks|csr|kdb)$|(?:^|\/)(?:\.?ssh|\.?gnupg|\.?aws)\/|(?:private|api|auth|signing)[_ -]?key|私钥|密钥/i.test(n)?'secret':/(?:^|\/)[.~]/.test(n)?'hidden':'name');
+  if(hit)hold(hit);
  }
- if(!type)return '';
- if(type.embed)return say('embed');
+ if(!type?.kind)return {never:'',soft};
+ if(type.embed)soft??=SOFT.embed;
  // 正文在压缩包里是压缩过的，整包扫描看不到，这里逐个解开文字部件再查。
  for(const m of rows){
   if(!/\.(?:xml|rels|vml|txt|rdf|json|html?)$/i.test(m.name))continue;
   const b=await get(m);if(!b)return say('broken');
   const xml=b.toString('utf8'),flat=plainText(xml);
-  if(rules.hard.test(xml)||rules.hard.test(flat)||rules.values.test(flat))return say('content');
+  if(gate.secretText(xml,false)||gate.secretText(flat))return say('content');
+  const hit=gate.softText(flat);if(hit&&hit.key!=='public')hold(hit);
  }
- return '';
+ return {never:'',soft};
 }
 module.exports={inspectArchive};

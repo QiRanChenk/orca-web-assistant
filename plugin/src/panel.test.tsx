@@ -1,6 +1,7 @@
 import {assert,mockHost,mount,test} from 'orca/testing'
 import * as panel from './panel'
-import {up,example} from './samples'
+import {up,example,listed,sampleRules} from './samples'
+import type {RuleOp} from './protocol'
 import {loopback,external} from './contract.mjs'
 
 // Rendered twice by the test runner, once with and once without the external entry.
@@ -79,5 +80,33 @@ if(!external)test('without an external entry the panel shows only the local serv
   await p.press({text:'停止本机'})
   assert.equal(p.find({text:/外网/}),null)
   assert.deepEqual(p.errors,[]);assert.deepEqual(p.warnings,[])
+ }finally{await p.unmount()}
+})
+
+test('file rules: words, switches, size, release, revoke and reset are single explicit acts',async()=>{
+ const ops:RuleOp[]=[];let view=sampleRules(listed)
+ const h=mockHost({requests:{'assistant.state':()=>up,'assistant.rules':()=>view,'assistant.rules.change':q=>{
+  assert.equal(q.generation,up.generation);ops.push(q.op)
+  if(q.op.kind==='add'&&q.op.text==='备份')return {view,refused:'“备份”已经在列表里。'}
+  if(q.op.kind==='release')view={...view,blocked:view.blocked.slice(1),released:[...view.released,view.blocked[0]!]}
+  if(q.op.kind==='add'){const {list,text}=q.op;view={...view,standard:false,[list]:[{text,on:true},...view[list]]}}
+  return {view,refused:''}
+ }}})
+ const p=await mount(panel,{host:h,panelId:'control'})
+ try{
+  assert.ok(p.find({text:'文件拦截规则'}));assert.ok(p.find({text:/示例备份方案/}));assert.ok(p.find({text:'不能放行'}))
+  assert.equal(p.findAll({text:'放行',type:'Button'}).length,2);assert.equal(ops.length,0)
+  await p.press(p.findAll({text:'放行',type:'Button'})[0]!)
+  assert.ok(p.find({text:/已放行「示例备份方案/}));await p.press(p.findAll({text:'撤销'})[0]!)
+  await p.toggle({label:/拦隐藏文件/});await p.toggle({label:/拦疑似密码/})
+  await p.select({label:'单个文件最大'},'100')
+  const box=p.findAll({type:'Collapsible'});assert.equal(box.length,4)
+  await p.toggle(box[0]!)
+  await p.type({label:/添加到/},'备份');await p.press({text:'添加'});assert.ok(p.find({text:/已经在列表里/}))
+  await p.type({label:/添加到/},'合同底稿',{replace:true});await p.press({text:'添加'})
+  await p.toggle({label:'合同底稿'});await p.press({label:'删掉「合同底稿」'})
+  await p.press({text:'恢复默认'});await p.press({text:'取消'});await p.press({text:'恢复默认'});await p.press({text:'确认恢复'})
+  assert.deepEqual((ops as RuleOp[]).map(o=>o.kind),['release','revoke','switch','switch','limit','add','add','toggle','remove','reset'])
+  assert.deepEqual(p.refusals,[]);assert.deepEqual(p.errors,[]);assert.deepEqual(p.warnings,[])
  }finally{await p.unmount()}
 })

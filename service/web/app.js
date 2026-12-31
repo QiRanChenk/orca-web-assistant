@@ -1501,10 +1501,12 @@ function directoryCard(f){
  const label=v?.next!=null?v.items.length+' 项 · 还有更多':v?v.items.length+' 项':'文件夹';
  return `<span class="deliver folder explorer" data-dir="${id}"><i class="d-type" aria-hidden="true">目录</i><span class="d-text"><b><bdi>${esc(f.name)}</bdi></b><small>${label}${inlineTime(f)}${f.touched?' · 目录已变动，请核对各项':''}</small></span><span class="d-acts"><button data-cmd="listDir" data-id="${id}" aria-expanded="${open}">${open?'收起':'展开'}</button>${f.single?'':btn('zipDir','打包下载','',f.id)}</span><span class="d-inside" ${open?'':'hidden'}>${open?directoryBody(f.id):''}</span></span>`;
 }
+// 被文件规则拦下的件数和原因。规则只能在 Mac 上改，这里只作说明。
+const heldNote=h=>'有 '+h.count+' 项被拦：'+h.why.map(w=>w.replace(/，已拦截。.*$/s,'')).join('；')+'。可在 Mac 的网页助手面板处理。';
 function directoryBody(key){
  const v=directoryViews.get(key);if(!v)return '<small role="status">正在读取…</small>';
  const rows=v.items.map(f=>f.directory?directoryCard(f):f.reason?`<span class="deliver off"><span class="d-text"><b>${esc(f.name)}</b><small>${esc(f.reason)}${inlineTime(f)}</small></span></span>`:fileCard(f,'',f.image)).join('');
- return `<small>${v.single?'点文件可预览或下载，仅列可提供的项目':'仅列可交付项 · 打包限 64 MB、512 项、8 层'}</small>${rows||(!v.busy&&v.next==null&&!v.error?'<small>没有可提供的文件</small>':'')}${v.busy?'<small role="status">正在读取…</small>':v.error?'<small role="alert">'+esc(v.error)+'</small>'+btn('dirMore','重试','',key):v.next!=null?btn('dirMore','加载更多','',key):''}`;
+ return `<small>${v.single?'点文件可预览或下载，仅列可提供的项目':'仅列可交付项 · 打包限 64 MB、512 项、8 层'}</small>${v.held?'<small class="held">'+esc(heldNote(v.held))+'</small>':''}${rows||(!v.busy&&v.next==null&&!v.error?'<small>没有可提供的文件</small>':'')}${v.busy?'<small role="status">正在读取…</small>':v.error?'<small role="alert">'+esc(v.error)+'</small>'+btn('dirMore','重试','',key):v.next!=null?btn('dirMore','加载更多','',key):''}`;
 }
 async function listDir(button,key,more=false){
  const outer=button.closest('[data-dir]');if(!outer)return;
@@ -1516,7 +1518,7 @@ async function listDir(button,key,more=false){
  const job=fileJob(key),held=vault,root=outer.parentElement.closest('[data-dir]')?.dataset.dir;
  const last=directoryViews.get(key);
  if(last?.busy){box.innerHTML=directoryBody(key);return}
- const v={items:more&&last?last.items:[],next:more?last?.next:0,root:directoryViews.get(root)?.root||key,busy:true,single:job.action==='file'};
+ const v={items:more&&last?last.items:[],next:more?last?.next:0,root:directoryViews.get(root)?.root||key,busy:true,single:job.action==='file',held:more?last?.held:undefined};
  directoryViews.set(key,v);
  const render=()=>{
   if(held!==vault||!session||!directoryOwner(key)||directoryViews.get(key)!==v)return;
@@ -1530,7 +1532,7 @@ async function listDir(button,key,more=false){
  render();
  try{
   const result=await askFile(job,{view:'list',cursor:v.next??0});
-  if(session&&held===vault){v.items=v.items.concat(v.single?result.items.map(f=>f.directory?{...f,single:true}:f):result.items);v.next=result.next}
+  if(session&&held===vault){v.items=v.items.concat(v.single?result.items.map(f=>f.directory?{...f,single:true}:f):result.items);v.next=result.next;if(result.held)v.held=v.held?{count:v.held.count+result.held.count,why:[...new Set([...v.held.why,...result.held.why])].slice(0,4)}:result.held}
  }catch(e){v.error=errorText(e)}
  finally{v.busy=false;render()}
 }
@@ -1541,7 +1543,7 @@ async function zipDir(key){
  const live=()=>session&&held===vault&&!t.stop&&transfer===t;
  try{
   showTransfer(t);
-  const {bundle,size,skipped,edited}=await askFile(job,{view:'bundle'}),parts=[];
+  const {bundle,size,skipped,edited,held:barred}=await askFile(job,{view:'bundle'}),parts=[];
   for(let offset=0;offset<size;offset+=PIECE){
    if(!live())return;
    const data=await askFile(job,{view:'segment',bundle,offset});
@@ -1551,7 +1553,7 @@ async function zipDir(key){
   }
   if(!live())return;
   saveDownload(new Blob(parts,{type:'application/zip'}),t.name);
-  const said=[skipped?'已排除不在交付范围内的项目。':'',edited?'有 '+edited+' 件在交付后改过，打包的是当前版本。':''].filter(Boolean).join('');if(said)notify(said);
+  const said=[barred?heldNote(barred):skipped?'已排除不在交付范围内的项目。':'',edited?'有 '+edited+' 件在交付后改过，打包的是当前版本。':''].filter(Boolean).join('');if(said)notify(said);
  }catch(e){if(live()&&e.code!=='halt')notify(errorText(e))}
  finally{if(transfer===t)endTransfer()}
 }

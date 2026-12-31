@@ -78,6 +78,8 @@ def build_plugin(site, target, bundle_tree):
         rel = f.relative_to(ROOT / 'plugin')
         if f.is_file() and not {'.orca', 'node_modules'} & set(rel.parts):
             site.file(f, target / rel, BUNDLE_TREE=bundle_tree)
+    # 插件和服务用同一份规则默认值和格式检查。
+    site.file(ROOT / 'service/lib/rules.cjs', target / 'src/rules.cjs')
     return tree(target)
 
 

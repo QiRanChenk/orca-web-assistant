@@ -2,7 +2,7 @@
 const path=require('node:path');
 const {check,clean,digest,expectInput}=require('./base.cjs');
 const {uploadTag,publicFile:showFile}=require('./files.cjs');
-const {strip,scrub,tidy,neutral,shownName}=require('./delivery.cjs');
+const {strip,scrub,tidy,neutral,entryName}=require('./delivery.cjs');
 
 const envelope=/^─{4,} From: [^\n]{1,360}? \(([a-z_]{2,46})\) ─{4,}\r?\nSubject: ([^\n]{1,950})\r?\n/;
 const safeTitle=s=>/^(?:Viewed image|\[image\])(?:\s|$)/i.test(s)?'图片记录':!s||/─{4,} From:|\[Agent mail\.|^<(?:system|environment_context|permissions)|^You are working inside Orca|^# AGENTS\.md|^\[Payload:/i.test(s)?'对话记录':clean(neutral(s),180);
@@ -169,14 +169,14 @@ function extraProofs(raw,witnesses,out,denied,when){
   const header=/^(?:交付)?(?:文件|成品|交付物)(?:都|全部)?(?:在|放在|位于)(?:这个|以下|该)?(?:文件夹|目录)?[：:]?\s*\x60(\/[^\x60]{1,900})\x60[：:。.]?$/.exec(cleanLine);
   if(header){
    const p=header[1].replace(/\/$/,'');
-   root=p===path.resolve(p)&&shownName(p)?p:'';direct=false;continue;
+   root=p===path.resolve(p)&&entryName(p)?p:'';direct=false;continue;
   }
   const lineData=/^\s*(?:[-*•]|\d+[.、])\s+([^\x60<>：:]{1,75})[：:]\s*\x60(\/[^\x60\n]{1,900})\x60\s*[，。；,;.]?\s*$/.exec(line);
   if(!lineData){
    root='';direct=/(?:可(?:以)?直接(?:放|拖|用|下载|插入|使用)|交付(?:文件|成品)|下载原件)/.test(cleanLine)&&/[：:]$/.test(cleanLine);
    continue;
   }
-  const [,label,p]=lineData,parent=path.dirname(p),name=shownName(p);
+  const [,label,p]=lineData,parent=path.dirname(p),name=entryName(p);
   if(!root&&!direct||!name||p!==path.resolve(p)||!path.extname(p)||root&&parent!==root||
     /引用|参考|原件路径|示[意例]|据说|样例|转述|原文件|命令|上次|旧版|历史|早期|输入|来源|之前|作废|勿用/.test(label)||
     /\/(?:work|working|工作目录)(?:\/|$)/i.test(parent))continue;
@@ -243,7 +243,7 @@ function attest(items,ix,raw,denied=new Set()){
   const row=/^\s*(?:[-*•]|\d+[.、])\s+([^`<>：:]{1,75})[：:]\s*(?:`([^`\n]{1,900})`|([^\s`]{1,900}?))\s*[，。；,;.]?\s*$/.exec(line);
   if(!row||!heading||absentIntent.test(row[1])||/引用|参考|原件路径|示[意例]|据说|路径示范|不交付|不提供|样例|转述|原文件|命令/.test(row[1]))continue;
   const p=row[2]||row[3],label=row[1];
-  if(!p.startsWith('/')||p!==path.resolve(p)||!shownName(p))continue;
+  if(!p.startsWith('/')||p!==path.resolve(p)||!entryName(p))continue;
   const suffix=path.extname(p).toLowerCase(),name=path.basename(p).normalize('NFC'),parent=path.dirname(p).normalize('NFC');
   if(!suffix){if(dirs.length>=16)return new Map();if(/word|docx|文档|pdf|预览|目录/i.test(label))dirs.push([p,/word|docx/i.test(label)?'word':'other']);continue}
   if(!/^\.(?:zip|docx?|xlsx?|pptx?|pdf|png|jpe?g|webp|msg|eml|html?|csv|md|txt|rtf|odt|ods|odp|psd|ai|tiff?)$/i.test(suffix)||!/交付|成品|下载|文件|文档|压缩包|图|预览|附件|word|excel|zip|pdf|docx|msg|eml|ppt|png|jpg|html|网页|表格|附件|清单|报告/i.test(label))continue;
@@ -274,7 +274,7 @@ function attest(items,ix,raw,denied=new Set()){
  }
  for(const [p,a]of proofs)if(!out.has(p)&&raw.split(p).length===2)out.set(p,a);
  for(const [p,kind] of dirs){
-  if(!p.startsWith('/')||p!==path.resolve(p)||!shownName(p))continue;
+  if(!p.startsWith('/')||p!==path.resolve(p)||!entryName(p))continue;
   const root=kind==='root'?p:path.dirname(p);
   if(dirs.some(([d,k])=>k==='root'&&d===root)&&proofs.some(([d])=>path.dirname(d)===root&&out.has(d)))
    out.set(p,{folder:kind});

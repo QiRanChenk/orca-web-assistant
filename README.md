@@ -43,8 +43,8 @@ install -m 600 config/example.json ~/.config/orca-web-assistant/config.json
 
 ```sh
 python3 tools/build.py
-python3 tools/deploy.py check --release dist/6.2.11
-python3 tools/deploy.py install --release dist/6.2.11
+python3 tools/deploy.py check --release dist/6.3.0
+python3 tools/deploy.py install --release dist/6.3.0
 ```
 
 `check` 只读取，不改动任何东西。`install` 会把应用放进 `~/Applications`，再通过 Orca 官方命令安装插件，并按插件清单批准它申请的权限。插件以当前用户权限运行，安装前请先看 [插件说明](plugin/README.md)。
@@ -80,7 +80,7 @@ python3 -m venv .venv
 
 - 登录后的网页能读取所选助手的对话，也能给助手发消息，等于能让它在你的电脑上做事。只在自己信任的设备上登录。
 - 每次登录最长 8 小时。会话只在内存里，服务停止就失效。
-- 本机路径在发给浏览器之前会被遮住，敏感文件名、隐藏文件和密钥会被拦截。这是规则匹配，不能保证识别所有敏感内容。
+- 本机路径在发给浏览器之前会被遮住，敏感文件名、隐藏文件和密钥会被拦截。这是规则匹配，不能保证识别所有敏感内容。文件名、隐藏文件、疑似密码和大小这几类可以在 Orca 的「网页助手」面板里调整，见 [插件说明](plugin/README.md#文件拦截规则)。
 - 不要用反向代理、端口转发或内网穿透把本机端口放到网上。需要外网使用时，请按 [外网入口说明](docs/external.md) 配置。
 - 发现安全问题请用 GitHub 的私密漏洞报告，不要在公开 issue 里贴日志或截图。
 

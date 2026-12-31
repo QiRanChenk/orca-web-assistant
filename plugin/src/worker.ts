@@ -64,6 +64,13 @@ export function moduleFor(factory:(notify:(reason:string)=>void)=>Adapter|null){
        input.generation!==owner.snapshot().generation)throw deny()
     return owner.copy()
    }))
+   orca.panels.handle('assistant.rules',()=>owner.rules())
+   // 规则只能由这个面板里的操作修改。网页、聊天和助手输出都没有通到这里的入口。
+   orca.panels.handle('assistant.rules.change',(input,ctx)=>queue(async()=>{
+    if(ctx?.panel?.contributionId!=='control'||!input||Object.keys(input).length!==2||
+       input.generation!==owner.snapshot().generation)throw deny()
+    return owner.changeRules(input.op)
+   }))
    owner.boot(desired)
    await render
   }catch(e){

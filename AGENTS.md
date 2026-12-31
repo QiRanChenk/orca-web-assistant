@@ -8,7 +8,7 @@
 | --- | --- |
 | `app/` | 菜单栏应用（Swift）。外网相关代码在 `#if EXTERNAL_ENTRY` 内 |
 | `service/` | 本机服务。`start.cjs` 是唯一入口，`menu` 和 `connector` 两种身份在启动时固定 |
-| `service/lib/` | `core` 会话与操作，`orca` 桌面接口，`replies` 答复，`identity` 登录，`delivery`/`files`/`folders` 文件，`masks` 路径遮盖 |
+| `service/lib/` | `core` 会话与操作，`orca` 桌面接口，`replies` 答复，`identity` 登录，`delivery`/`files`/`folders` 文件，`gate` 文件规则判断，`rules` 规则默认值和格式（构建时复制进插件），`masks` 路径遮盖 |
 | `service/web/` | 网页，无框架，无外部资源 |
 | `service/{supervise,connector,wire,policy_check}.py` | 外网入口在 Mac 上的部分 |
 | `office/` | 办公室视图的源码，构建为 `web/office.js` |
@@ -59,6 +59,7 @@
 
 - 不提交真实的域名、地址、账号、用户名、本机路径、密钥、聊天、事项、客户名、日志和截图。Orca 的代码、类型文件和图标，以及来源不清的素材，也不提交。拿不准就先不放。
 - 浏览器不能指定磁盘路径、角色、命令或接口方法。文件只通过服务端签发的编号访问，每次读取都重新核对登录和授权。
+- 文件规则只能由插件面板写入（`plugin/src/rulebook.mjs`），服务和网页只读。`gate.cjs` 里的固定保护不能做成开关，规则文件读不出时必须回到默认。
 - 送达不明时只查询，不自动重发。一次点击最多送达一次。
 - 不代替使用者批准原生请求。不延长 8 小时登录上限。
 - 本机服务只监听 `127.0.0.1`，外网服务只监听私有套接字。外网入口默认关闭，策略检查失败必须拒绝登录。

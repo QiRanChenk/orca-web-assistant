@@ -12,6 +12,16 @@ export interface Snapshot{
  generation:string;epoch:number;revision:number;desired:boolean;owned:boolean;edgeAt:number
  local:keyof typeof localText;desktop:keyof typeof desktopText;relay:keyof typeof relayText;edge:keyof typeof edgeText
 }
+export type RuleList='words'|'starts'|'endings'
+export interface RuleWord{text:string;on:boolean}
+export interface RuleFile{id:string;name:string;at:number;why:string}
+export interface RulesView{
+ damaged:boolean;standard:boolean;words:RuleWord[];starts:RuleWord[];endings:RuleWord[]
+ hidden:boolean;password:boolean;maxMB:number;blocked:(RuleFile&{fixed:boolean})[];released:RuleFile[]
+}
+export type RuleOp={kind:'add'|'remove';list:RuleList;text:string}|{kind:'toggle';list:RuleList;text:string;on:boolean}|
+ {kind:'switch';name:'hidden'|'password';on:boolean}|{kind:'limit';mb:number}|{kind:'reset'}|{kind:'release'|'revoke';id:string}
+export interface RuleReply{view:RulesView;refused:string}
 export function available(s:Snapshot|null){
  return !!s && s.owned && s.local==='online' && s.desktop==='ready'
 }
@@ -45,6 +55,8 @@ declare module 'orca' {
   'assistant.refresh':{output:Snapshot}
   'assistant.control':{input:{run:boolean;generation:string;epoch:number};output:Snapshot}
   'assistant.copy':{input:{generation:string};output:boolean}
+  'assistant.rules':{output:RulesView}
+  'assistant.rules.change':{input:{generation:string;op:RuleOp};output:RuleReply}
  }
  interface PluginPanelEvents{'assistant.changed':Snapshot}
 }

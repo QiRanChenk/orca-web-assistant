@@ -40,7 +40,7 @@ async function run(){
   const {x,p,d}=await open('先看后变'),a=await start(x),P=await paths(a),s=await P.事项卡片(),id=s.refs[0].id;assert.equal(await text(s.get(id)),'原内容');
   mark(p);await wait(15);assert.equal(await text(s.get(id)),'原内容');assert((await a.act('prepare',{...a.ctx,stamp:s.v.stamp,id:require('crypto').randomUUID(),intent:'send-answer-v3',binding:s.v.answerBinding,answers:[{picks:[0],text:''}],note:''})).canSend);ok('看过后加标记：原编号照常下载，答复也不受影响');
   put(p,'第二版');await assert.rejects(s.get(id));let n=await P.事项卡片();assert.equal(n.files.find(f=>f.id===n.refs[0].id).edited,'提问后');assert.equal(await text(n.get(n.refs[0].id)),'第二版');ok('看过后内容改了：旧编号作废，重开给当前版本');
-  put(p,'pass'+'word=demo-value-123456');n=await P.事项卡片();await assert.rejects(n.get(n.refs[0].id),/密钥或密码/);ok('改成含密码的内容：不给下载并写明原因');
+  put(p,'pass'+'word=demo-value-123456');n=await P.事项卡片();await assert.rejects(n.get(n.refs[0].id),/疑似密码/);ok('改成含密码的内容：不给下载并写明原因');
   put(p,'正常');const keep=fs.statSync(p);n=await P.事项卡片();assert.equal(await text(n.get(n.refs[0].id)),'正常');put(p,'异常');fs.utimesSync(p,keep.atime,keep.mtime);
   const m=await P.事项卡片();if(m.refs[0].id===n.refs[0].id)await assert.rejects(m.get(m.refs[0].id),/新旧混杂/);const q=await P.事项卡片();assert.equal(q.files.find(f=>f.id===q.refs[0].id).edited,'提问后');assert.equal(await text(q.get(q.refs[0].id)),'异常');ok('改完把时间调回去：用摘要认出，先中止，再给当前版本并标明有改动');
   fs.chmodSync(p,0o666);n=await P.事项卡片();assert(!n.refs[0].id&&n.refs[0].reason);fs.chmodSync(p,0o600);ok('他人可写：不给下载');

@@ -1,4 +1,4 @@
-import type { Snapshot } from './protocol'
+import type { RuleOp, RulesView, Snapshot } from './protocol'
 export interface Adapter {
  acquire():{valid:()=>boolean;release:()=>void}
  verify(signal:AbortSignal):Promise<string>
@@ -7,6 +7,7 @@ export interface Adapter {
  relay(signal:AbortSignal):Promise<Snapshot['relay']>
  probe(signal:AbortSignal):Promise<Snapshot['edge']>
  copy(signal:AbortSignal):Promise<unknown>
+ rules:{view():RulesView;change(op:RuleOp):Promise<RulesView>}
 }
 export class Controller{
  constructor(adapter:Adapter|null, publish:(s:Snapshot)=>void)
@@ -16,4 +17,6 @@ export class Controller{
  refresh():Promise<Snapshot>
  close():Promise<void>
  copy():Promise<boolean>
+ rules():RulesView
+ changeRules(op:RuleOp):Promise<{view:RulesView;refused:string}>
 }

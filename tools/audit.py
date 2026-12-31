@@ -17,7 +17,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TERMS = Path(os.environ.get('OWA_PRIVATE_TERMS') or Path.home() / '.config/orca-web-assistant/private-terms.txt')
-SUFFIXES = {'.cjs', '.mjs', '.js', '.ts', '.tsx', '.mts', '.css', '.html', '.py', '.swift', '.json', '.md', '.svg', '.conf', '.inc', '.txt', '.png', '.yml'}
+SUFFIXES = {'.cjs', '.mjs', '.js', '.ts', '.tsx', '.mts', '.cts', '.css', '.html', '.py', '.swift', '.json', '.md', '.svg', '.conf', '.inc', '.txt', '.png', '.yml'}
 PLAIN = {'LICENSE', '.gitignore', '.gitattributes'}
 IMAGES = re.compile(r'docs/images/[a-z0-9-]+\.png')
 TOP = {'app', 'brand', 'config', 'docs', 'external', 'office', 'plugin', 'service', 'tests', 'tools'}

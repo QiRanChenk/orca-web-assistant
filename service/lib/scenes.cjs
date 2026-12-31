@@ -3,7 +3,8 @@
 // 只识别结构化事件里的目标图片，不解析命令、参数正文或工具输出，也不把它们交给浏览器。
 const fs=require('node:fs'),path=require('node:path');
 const {check,digest,uid}=require('./base.cjs');
-const {extOf,forbid}=require('./delivery.cjs');
+const {extOf}=require('./delivery.cjs');
+const {judge}=require('./gate.cjs');
 const READS=new Set(['read','read_file','view_file']);
 const text=v=>typeof v==='string'&&v.trim()?v:null;
 const picture=p=>typeof p==='string'&&p.length<=1000&&p.startsWith('/')&&!/[\u0000-\u001f]/.test(p)&&extOf(p)?.preview==='image';
@@ -31,7 +32,7 @@ function pictures(m){
 // macOS /private/tmp and /private/var/folders are OS prefixes, not
 // credential directory names. Only this name check on stored snapshots strips
 // the prefix. Permission to open the actual path is still decided by Locator.
-const sensitive=p=>p.normalize('NFKC').replace(/^\/private\/(?=tmp\/|var\/folders\/)/,'/').split('/').some(s=>s&&forbid.test(s.replace(/^\.+/,'')||'x'));
+const sensitive=p=>judge(p.normalize('NFKC').replace(/^\/private\/(?=tmp\/|var\/folders\/)/,'/').slice(1),{hidden:false});
 
 function kind(b){
  const h=b.subarray(0,16);

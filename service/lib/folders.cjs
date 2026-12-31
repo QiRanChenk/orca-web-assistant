@@ -3,7 +3,10 @@
 // and directory are present. Browser requests contain no filenames or paths.
 const fs=require('node:fs'),path=require('node:path'),{crc32}=require('node:zlib');
 const {check,expectInput}=require('./base.cjs');
-const {CHUNK,forbid,shownName,REASONS}=require('./delivery.cjs');
+const {CHUNK,entryName,explain}=require('./delivery.cjs');
+const gate=require('./gate.cjs');
+// 系统和办公软件自动写入的杂项，直接略过，不算被规则拦下。
+const LITTER=/^(?:\.DS_Store|\.localized|\._.*|~\$.*|Thumbs\.db)$/i;
 const PAGE=24,MAX_PAGE=4096,DEPTH=8,MAX_ENTRIES=512,MAX_BYTES=64*1024*1024;
 const MOVED='文件夹或其中的文件有变化，请重新打开后再试。';
 const fail=(pass,why=MOVED)=>check(pass,409,'file',why);
@@ -14,16 +17,18 @@ const stamp=s=>[s.dev,s.ino,s.birthtimeMs].join('-');
 function directory(locator,p,chat,at){
  const bad=locator.place(p,'delivery',chat);if(bad)return {reason:bad};
  const rel=p.slice(locator.home.length);
- if(!locator.project(rel,true)||!shownName(p)||/(?:^|\/)(?:work|working|工作目录)(?:\/|$)/i.test(rel))return {reason:'place'};
+ if(!locator.project(rel,true)||!entryName(p)||/(?:^|\/)(?:work|working|工作目录)(?:\/|$)/i.test(rel))return {reason:'place'};
  try{
   const st=locator.checked(p);
   if(!st.isDirectory()||st.uid!==process.getuid()||(st.mode&0o022))return {reason:'owner'};
   for(const name of ['.git','.hg','.svn','HEAD']){
    try{fs.lstatSync(path.join(p,name));return {reason:'place'}}catch(e){if(e.code!=='ENOENT')return {reason:'place'}}
   }
-  const modified=Math.floor(st.mtimeMs);
+  const modified=Math.floor(st.mtimeMs),hit=locator.ruled(p,'delivery',chat,true);
+  if(hit?.fixed)return {reason:'sensitive'};
+  if(hit)return {reason:gate.soft(hit,true),modified};
   if(!Number.isSafeInteger(at)||at<=0||at>Date.now()+1000)return {reason:'time',modified};
-  return {directory:true,path:p,name:shownName(p),signature:stamp(st),modified,touched:verdict({written:Math.max(modified,Math.floor(st.birthtimeMs)),moved:0},at).edited,at,chat};
+  return {directory:true,path:p,name:entryName(p),signature:stamp(st),modified,touched:verdict({written:Math.max(modified,Math.floor(st.birthtimeMs)),moved:0},at).edited,at,chat};
  }catch(e){return {reason:e.code==='ENOENT'?'gone':'link'}}
 }
 function publicDir(f){
@@ -31,7 +36,7 @@ function publicDir(f){
 }
 function guard(store,f){
  const s=directory(store.locator,f.path,f.chat,f.at);
- fail(s.signature&&s.signature===f.signature,REASONS[s.reason]||MOVED);
+ fail(s.signature&&s.signature===f.signature,explain(s.reason)||MOVED);
 }
 function child(session,all,id){
  const f=session.directoryGrants?.get(id),root=f&&all.get(f.root);
@@ -49,7 +54,7 @@ function names(store,dir,budget){
    fail(++budget.n<=MAX_PAGE,'单次目录超过 4096 项，请在电脑上分开整理。');
    if(!(e.isFile()||e.isDirectory()))continue;
    const name=e.name.toString('utf8'),norm=name.normalize('NFKC');
-   if(name.includes('\uFFFD')||forbid.test(norm)||/[\/:\\]/.test(norm)||!shownName(name))continue;
+   if(name.includes('\uFFFD')||/[\/:\\]/.test(norm)||!entryName(name)||e.isDirectory()&&(norm.startsWith('.')||gate.judge(name+'/')?.fixed)||LITTER.test(norm))continue;
    const key=norm.toLowerCase();fail(!seen.has(key),'目录包含无法区分的同名文件，请更名后再交付。');
    seen.add(key);rows.push({name,isDir:e.isDirectory()});
   }
@@ -57,32 +62,37 @@ function names(store,dir,budget){
  guard(store,dir);
  return rows.sort((a,b)=>Number(b.isDir)-Number(a.isDir)||a.name.localeCompare(b.name,'zh-Hans-CN',{numeric:true})||Buffer.compare(Buffer.from(a.name),Buffer.from(b.name)));
 }
-function entry(session,dir,row){
+// held 收集被可调规则拦下的说明，由列表和打包一并告诉使用者。
+function entry(session,dir,row,held){
  const p=path.join(dir.path,row.name),{locator}=session.files;
  const s=row.isDir?directory(locator,p,dir.chat,dir.at):locator.inspect(p,'delivery',dir.chat,true);
- if(s.reason)return null;
+ if(s.reason){if(gate.ruled(s.reason))held.push(gate.ruled(s.reason));return null}
  const ancestors=[...(dir.parents||[]),dir],root=dir.root||dir.id;
  const id=session.key('child',session.epoch,root,dir.id,row.name,s.signature);
- return {...s,path:p,name:shownName(p),chat:dir.chat,at:dir.at,source:dir.source,id,parents:ancestors,root,
+ return {...s,path:p,name:entryName(p),chat:dir.chat,at:dir.at,source:dir.source,id,parents:ancestors,root,
   trust:'delivery',strictPage:true,image:s.preview==='image',inline:true};
 }
 const word=dir=>String(dir.source).startsWith('item:')?'提问后':'交付后';
 const status=(f,dir,store)=>{const v=verdict(f,f.at);if(store.delivery.altered(f.path,f.signature)){v.edited=true;v.unsure=false}return {...(v.edited?{edited:word(dir)}:{}),...(v.unsure?{unsure:true}:{})}};
+const told=held=>held.length?{held:{count:held.length,why:[...new Set(held)].slice(0,4)}}:{};
 async function list(session,dir,cursor=0){
  expectInput(Number.isSafeInteger(cursor)&&cursor>=0&&cursor%PAGE===0&&cursor<MAX_PAGE);
  fail((dir.parents||[]).length<DEPTH,'目录过深，请从上级目录单独交付。');
- const store=session.files,rows=names(store,dir,{n:0}),items=[],grants=session.directoryGrants??=new Map();
+ const store=session.files,held=[],all=names(store,dir,{n:0}),items=[],grants=session.directoryGrants??=new Map();
+ // 名称命中规则又没有放行的先去掉再分页，免得一页里大半是空的。
+ const barred=[],rows=all.filter(r=>!gate.judge(r.name+(r.isDir?'/':''))||entry(session,dir,r,barred));
+ if(!cursor)held.push(...barred);
  let scanned=0;
  expectInput(cursor===0||cursor<rows.length);
  for(const row of rows.slice(cursor,cursor+PAGE)){
-  session.assert();const f=entry(session,dir,row);if(!f)continue;
+  session.assert();const f=entry(session,dir,row,held);if(!f)continue;
   if(!f.directory){
    // A sensitive file is omitted entirely, including its name and size.
    if(f.size>MAX_BYTES||scanned+f.size>2*MAX_BYTES){
     if(f.opaque||['text','csv','markdown','html'].includes(f.preview))continue;
    }else{
     scanned+=f.size;
-    try{await store.delivery.open(f,async()=>{})}catch(e){if(e.code==='file')continue;throw e}
+    try{await store.delivery.open(f,async()=>{})}catch(e){if(e.code==='file'){if(e.rule)held.push(e.rule);continue}throw e}
    }
   }
   if(grants.size>=8192)grants.delete(grants.keys().next().value);
@@ -90,7 +100,7 @@ async function list(session,dir,cursor=0){
   items.push(f.directory?publicDir(f):{id:f.id,name:f.name,size:f.size,image:f.image,preview:f.preview,mime:f.mime,modified:f.modified,...status(f,dir,store)});
  }
  guard(store,dir);
- return {items,next:rows.length>cursor+PAGE?cursor+PAGE:null};
+ return {items,...told(held),next:rows.length>cursor+PAGE?cursor+PAGE:null};
 }
 // Stored ZIP, UTF-8 names. A bounded plan contains headers and descriptors,
 // never a temporary archive. Each 2 MiB request repeats the grant checks.
@@ -106,13 +116,13 @@ function record(parts,central,file,name,crc,at){
 }
 async function archive(session,dir){
  const parts=[],central=[],budget={n:0},all=[],store=session.files;
- let at=0,size=0,skipped=false,edited=0;
+ let at=0,size=0,skipped=false,edited=0;const held=[];
  const walk=async(d,prefix,depth)=>{
   fail(depth<=DEPTH,message);const count=budget.n,rows=names(store,d,budget);
   if(budget.n-count!==rows.length)skipped=true;
   for(const row of rows){
    session.assert();
-   const f=entry(session,d,row);
+   const f=entry(session,d,row,held);
    if(!f){skipped=true;continue}
    fail(all.length<MAX_ENTRIES,message);
    // 改过的文件照样打包，打的是当前版本，数量另行说明。
@@ -122,7 +132,7 @@ async function archive(session,dir){
    if(!f.directory){
     size+=f.size;fail(size<=MAX_BYTES,message);
     try{crc=crc32(await store.delivery.bytes(f))}
-    catch(e){if(e.code==='file'&&/密钥|密码|配置|敏感/.test(e.message)){skipped=true;continue}throw e}
+    catch(e){if(e.rule){held.push(e.rule);skipped=true;continue}throw e}
    }
    all.push(f);at=record(parts,central,f,rel,crc,at);
    if(f.directory)await walk(f,rel,depth+1);
@@ -137,7 +147,7 @@ async function archive(session,dir){
  parts.push(cd,end);
  const bundle=session.key('zip',dir.id,session.epoch,all.map(f=>f.id)),bytes=at+cd.length+22;
  session.dirZip={bundle,bytes,root:dir.id,parts,all,until:Date.now()+300000};
- return {bundle,size:bytes,skipped,edited};
+ return {bundle,size:bytes,skipped,edited,...told(held)};
 }
 async function segment(session,dir,ask){
  const z=session.dirZip,at=ask.offset,store=session.files;
