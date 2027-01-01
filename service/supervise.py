@@ -1,5 +1,5 @@
 """Mac LaunchAgent. Only private Unix sockets, no TCP listeners."""
-import os,sys,asyncio,pathlib,signal,tempfile,contextlib,stat,fcntl
+import os,sys,asyncio,pathlib,signal,tempfile,contextlib,stat,fcntl,time
 from pathlib import Path
 os.umask(0o077)
 ROOT=Path(__file__).resolve().parent
@@ -8,6 +8,8 @@ from connector import Connector,client_tls
 HOME=Path.home();BASE=HOME/'Library/Application Support/__OWA_STORAGE_EXTERNAL__'
 DEV=asyncio.subprocess.DEVNULL
 DIRECT=bool('__OWA_DIRECT_ORIGIN__')
+class NeedsUpdate(Exception):
+ """Orca changed and the read-only self-check did not pass. Retrying at once cannot help."""
 def private(p):
  s=p.lstat()
  if p.resolve()!=p or s.st_uid!=os.getuid()or not stat.S_ISDIR(s.st_mode)or s.st_mode&0o077:raise PermissionError
@@ -62,6 +64,7 @@ async def supervise():
   try:
    async with asyncio.timeout(19):
     while not p.exists() or (DIRECT and not direct.exists()):
+     if proc.returncode==3:raise NeedsUpdate
      if proc.returncode is not None:raise ChildProcessError
      await asyncio.sleep(.08)
    check_socket(p)
@@ -79,6 +82,9 @@ async def supervise():
    await asyncio.gather(*tasks,return_exceptions=True)
 if __name__=='__main__':
  try:asyncio.run(supervise())
+ except NeedsUpdate:
+  with contextlib.suppress(Exception):status('version')
+  time.sleep(120)
  except BaseException as e:
   while getattr(e,'exceptions',()):e=e.exceptions[0]
   with contextlib.suppress(Exception):status('offline '+type(e).__name__+' '+str(getattr(e,'errno',0)))

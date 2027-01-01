@@ -1,3 +1,4 @@
+import type {Snapshot} from './protocol'
 import {assert,mockHost,mount,test} from 'orca/testing'
 import * as panel from './panel'
 import {up,example,listed,sampleRules} from './samples'
@@ -109,4 +110,16 @@ test('file rules: words, switches, size, release, revoke and reset are single ex
   assert.deepEqual((ops as RuleOp[]).map(o=>o.kind),['release','revoke','switch','switch','limit','add','add','toggle','remove','reset'])
   assert.deepEqual(p.refusals,[]);assert.deepEqual(p.errors,[]);assert.deepEqual(p.warnings,[])
  }finally{await p.unmount()}
+})
+
+test('after an Orca update the panel says what happened instead of a generic refusal',async()=>{
+ for(const [patch,text] of [[{local:'unavailable',desktop:'unknown',owned:false,orca:'99.0.0',host:'other'},/^Orca 已更新到 99\.0\.0，网页助手待适配。$/],
+  [{local:'version',owned:false,orca:'99.0.1',host:'newer'},/^Orca 已更新到 99\.0\.1，网页助手待适配。$/],
+  [{orca:'99.0.2',host:'newer'},/^Orca 99\.0\.2 是新版本，未完整验证。/]] as [Partial<Snapshot>,RegExp][]){
+  const p=await mount(panel,{host:mockHost({requests:{'assistant.state':()=>({...up,...patch}),'assistant.rules':()=>sampleRules()}}),panelId:'control'})
+  try{
+   assert.ok(p.find({text}));assert.equal(p.findAll({text:/未通过宿主核验/}).length,0)
+   assert.equal(p.findAll({text:/未完整验证/}).length,patch.local?0:1)
+  }finally{await p.unmount()}
+ }
 })

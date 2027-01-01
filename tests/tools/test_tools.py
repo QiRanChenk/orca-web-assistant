@@ -169,6 +169,21 @@ class DeployTests(Case):
         self.assertEqual(h.calls, ['stop', ('start', 'new', 'next'), 'stop', ('start', 'old', 'previous')])
         self.assertEqual((self.receipts / 'r2').read_text(), 'written after the switch')
 
+    def test_waiting_for_an_orca_update_does_not_block_the_fix(self):
+        h = self.prepare()
+        h.listener = lambda: None
+        h.job = lambda: 4242
+        os.utime(self.receipts, (1, 1))
+        state = h.runtime / 'process.state'
+        for text, idle in (('version', True), ('online', False)):
+            state.write_text(text)
+            with mock.patch.object(deploy, 'run', side_effect=ConfigError('no child')) as run:
+                if idle:
+                    self.assertTrue(h.quiet())
+                    run.assert_not_called()
+                else:
+                    self.assertRaises(ConfigError, h.quiet)
+
     def test_failed_first_install_leaves_nothing_installed(self):
         h = self.prepare(fail=['new'], installed=False)
         with self.assertRaises(ConfigError):

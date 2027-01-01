@@ -3,7 +3,7 @@
 const {check,Failure,uid,clean}=require('./base.cjs');
 const CLIENT='/Applications/Orca.app/Contents/Resources/app.asar.unpacked/out/cli/runtime/client.js';
 const FAMILY=[__OWA_ASSISTANTS__];
-const VERSION='__OWA_ORCA_VERSION__';
+const compat=require('./compat.cjs'),VERSION=compat.TESTED;
 // 使用桌面安装包自带的 CLI 客户端。启动器清空远程环境和代理，进程参数里没有正文。
 // 只允许这里的固定方法，浏览器无法传 RPC 方法名、原始参数或调用者身份。
 const validId=x=>typeof x==='string'&&/^[\w.:/@+#[\],~-]{1,240}$/.test(x)&&!/(?:^\/|:\/\/|(?:^|\/)\.\.(?:\/|$))/.test(x)&&!/^([a-z]+-)?sk-/i.test(x);
@@ -31,7 +31,7 @@ function route(p){
   turnItem:last?.itemId||'',turnId:turn?.turnId||'',phase:turn?.state||'',lead:turn?.userItemId||''};
 }
 class LocalOrca{
- #client;#pin;#caps;
+ #client;#pin;#caps;#trial;#trialRun;
  constructor(){
   const {RuntimeClient}=require(CLIENT);
   this.#client=new RuntimeClient(undefined,10000,null,null);
@@ -40,10 +40,23 @@ class LocalOrca{
   let d;try{d=(await this.#client.getCliStatus()).result}catch{throw offline()}
   const r=d?.runtime;
   if(d?.target?.kind!=='local'||!d.app?.running||d.app.desktopWindowStatus!=='available'||!r?.reachable||!r.runtimeId||r.state!=='ready')throw offline();
-  check(r.appVersion===VERSION,503,'version','Orca 已更换版本。请先核对接口兼容性。');
+  const kind=compat.kind(r.appVersion);
+  check(kind!=='other',503,'version',compat.pendingText(r.appVersion));
   const pin=r.runtimeId+'@'+d.app.pid;
   check(!this.#pin||this.#pin===pin,409,'runtime','Orca 已重新启动，请停止并重开本机聊天。');
   this.#pin=pin;this.runtime=r.runtimeId;this.#caps=new Set(r.capabilities);
+  if(kind==='tested')return;
+  // 每个桌面进程只自检一次。结论固定下来，只有连接中断才允许重试。
+  this.#trialRun??=compat.inspect(r.appVersion,(m,a)=>this.#call(m,a),FAMILY);
+  const run=this.#trialRun;
+  try{this.#trial=await run}
+  catch(e){if(e.code!=='version'&&this.#trialRun===run)this.#trialRun=undefined;throw e}
+ }
+ notice(){return compat.notice(this.#trial)}
+ // 新版本里定义对不上的写入方法保持停用。此时请求还没有离开网页助手。
+ #allow(method,code){
+  check(!this.#trial||this.#trial.writes.has(method),409,code,
+   'Orca 已更新到 '+this.#trial?.version+'，这项操作待适配，没有执行。请在 Orca 里操作。');
  }
  async #call(method,args,options={}){
   check(METHODS.has(method)&&this.runtime);
@@ -359,6 +372,7 @@ class LocalOrca{
   return actual;
  }
  async create(b,nonce,agent){
+  this.#allow('bots.session.start','createRefused');
   check(this.#caps.has('bots.mobile.v1')&&uid(nonce),409,'createRefused','当前 Orca 版本不支持创建独立聊天。');
   return this.#call('bots.session.start',{botId:b.id,newChatId:nonce,...(agent?{agent}:{})});
  }
@@ -369,6 +383,8 @@ class LocalOrca{
   return this.send(c,op.payload,op.req,true,op.target,op);
  }
  async send(c,text,requestId,replay,expected,op){
+  // 查询旧回执时不能说成“已拒收”，原消息可能早已送达。
+  this.#allow('agent.send',replay?'native':'rejected');
   const r=await this.#call('agent.send',{id:'orca_session_id:'+c.id,text,...(op?.now?{now:true}:{})},{orchestrationRequestId:requestId,orchestrationReplayOnly:!!replay});
   if(r.status==='refused'){
    const reasons={agent_session_deleted:'原会话已删除',agent_unavailable:'助手当前不可用',
@@ -403,6 +419,7 @@ class LocalOrca{
  }
  // 与 Orca 桌面同一操作信封：每次点击一个操作号，并绑定会话代次。
  async #operate(c,method,fields,options,live){
+  this.#allow(method,'native');
   const M=require('/Applications/Orca.app/Contents/Resources/app.asar.unpacked/out/shared/agent-session/lifecycle/operations/structured-agent-session-mutation.js');
   const h=await this.#call('agentSession.history',{sessionId:c.id,direction:'tail',limit:1}),p=h?.page;
   check(h?.ok&&p?.sessionId===c.id&&Number.isSafeInteger(p.fence),409,'native','无法核实目标会话，请刷新后重试。');

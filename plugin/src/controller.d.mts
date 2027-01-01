@@ -1,5 +1,6 @@
 import type { RuleOp, RulesView, Snapshot } from './protocol'
 export interface Adapter {
+ hostVersion?:string
  acquire():{valid:()=>boolean;release:()=>void}
  verify(signal:AbortSignal):Promise<string>
  launch(entry:string, onLoss:()=>void):{ready():Promise<void>;check():Promise<string>;stop():Promise<void>}
@@ -10,7 +11,7 @@ export interface Adapter {
  rules:{view():RulesView;change(op:RuleOp):Promise<RulesView>}
 }
 export class Controller{
- constructor(adapter:Adapter|null, publish:(s:Snapshot)=>void)
+ constructor(adapter:Adapter|null, publish:(s:Snapshot)=>void, host?:string)
  snapshot():Snapshot
  boot(desired:boolean|null):void
  control(run:boolean,before?:(s:Snapshot)=>Promise<void>):Promise<Snapshot>

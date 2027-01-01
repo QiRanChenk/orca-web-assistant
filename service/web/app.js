@@ -132,7 +132,7 @@ const expandedBots=new Map(),previews=new WeakMap();
 let session=false,busyLogin=false,bots=[],epoch=0,botId='',chatId='',itemId='',thread=null,record=null,screen='chat',tab='pending';
 // Presentation hints come from this service. They confer no capabilities.
 let loopback=false,lastService=0,view='',uncertain=false;
-let parked=false,retryHello=false,helloPending=false,expiryWarned=false;
+let hostNote='',parked=false,retryHello=false,helloPending=false,expiryWarned=false;
 const pendingRequests=new Set();
 // In-memory pending drafts only. A reload retains opaque check numbers, never
 // text, quotes, file data, provider ids or native conversation/turn ids.
@@ -366,7 +366,7 @@ function forgetDrafts(){
 function clearView(){
  resetWake();
  leaveOffice(!resumeOffice);
- weekly.clear();
+ weekly.clear();hostNote='';
  appearance.close();
  tunes.clear();closeTune();closeSlash();
  switching=null;restoreEditor=false;
@@ -573,6 +573,9 @@ function inbox(which='pending'){
 }
 function adopt(snap){
  weekly.accept(snap);
+ const note=typeof snap.notice==='string'?snap.notice:'';
+ if(note&&note!==hostNote)notify(note);
+ hostNote=note;
  if(epoch&&epoch!==snap.epoch)delete officePrefs.seen;
  if(officePrefs.seats){
   const keep=new Set(snap.bots.map(b=>b.officeId));
@@ -1065,7 +1068,7 @@ function rail(){
  ${compact?`<button class="nav work-shortcut ${!office&&screen==='tasks'&&tab==='ongoing'?'selected':''}" data-cmd="workList" title="查看进行中" aria-label="进行中${total==null?'':'，'+total+' 项'}">${icon('working',20)}${badge(total)}</button>`:''}</nav>`;
  const [heading,items]=compact?['','']:workPanel(progress);
  const tree=compact||!bots.length?'':'<h2 class="rail-caption">助手与会话</h2>'+bots.map(channelTree).join('');
- const footer=`<footer>${weekly.markup()}${appearance.markup}<button data-cmd="manage" title="管理助手" aria-label="管理助手" aria-haspopup="dialog" class="nav">${icon('tune',20)}<span class="nav-txt">管理助手</span><span class="nav-txt manage-arrow">${icon('right',16)}</span></button>
+ const footer=`<footer>${hostNote?`<p class="host-note">${esc(hostNote)}</p>`:''}${weekly.markup()}${appearance.markup}<button data-cmd="manage" title="管理助手" aria-label="管理助手" aria-haspopup="dialog" class="nav">${icon('tune',20)}<span class="nav-txt">管理助手</span><span class="nav-txt manage-arrow">${icon('right',16)}</span></button>
  <button class="mobile-reset" data-cmd="logout">${icon('back',16)} 退出登录</button></footer>`;
  const changed=!previous||railHTML.head!==head||railHTML.heading!==heading||railHTML.items!==items||
   railHTML.tree!==tree||railHTML.footer!==footer||railHTML.folded!==workFolded;

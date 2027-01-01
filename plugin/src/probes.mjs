@@ -3,8 +3,9 @@ import path from 'node:path'
 import {createHash,randomBytes} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import https from 'node:https'
-import {version,desktopVersion,bundleTree,loopback,external} from './contract.mjs'
+import {version,bundleTree,loopback,external} from './contract.mjs'
 import {problem} from './channel.mjs'
+import {hostKind} from './host.mjs'
 
 export function runFile(bin,args,env,signal,input=null,timeout=5000) {
   return new Promise((resolve,reject)=>{
@@ -54,7 +55,8 @@ export async function verifyBundle(bundle,env,signal) {
 export function desktopHealth(data,parent){
   const a=data?.app,r=data?.runtime
   if(data?.target?.kind!=='local'||!a?.running||a.pid!==parent||!r?.reachable||!r.runtimeId)return 'offline'
-  if(r.appVersion!==desktopVersion)return 'version'
+  // A newer patch release goes on to the service's own read-only self-check.
+  if(hostKind(r.appVersion)==='other')return 'version'
   if(a.desktopWindowStatus!=='available')return 'window'
   return r.state==='ready'?'ready':'offline'
 }

@@ -5,7 +5,7 @@ import {summary,canControl,type Snapshot} from './protocol'
 
 const key='auto-local-v1'
 const deny=()=>Object.assign(Error('操作已失效，请重新检测。'),{code:'invalid_params'})
-export function moduleFor(factory:(notify:(reason:string)=>void)=>Adapter|null){
+export function moduleFor(factory:(notify:(reason:string,host?:string)=>void)=>Adapter|null){
  let current:Controller|undefined
  async function activate(orca:OrcaWorkerApi){
   if(current)throw Error('Already running')
@@ -24,7 +24,9 @@ export function moduleFor(factory:(notify:(reason:string)=>void)=>Adapter|null){
      tooltip:s.edge==='disabled'?'点击检测服务。':'点击检测服务。外网仅验证匿名入口和桌面依赖，实际收发需本人登录。'})
    }).catch(()=>orca.log('状态栏更新失败，请查看网页助手面板。'))
   }
-  const owner=new Controller(factory(reason=>orca.log(reason)),publish)
+  let host=''
+  const adapter=factory((reason,version)=>{host=version||host;orca.log(reason)})
+  const owner=new Controller(adapter,publish,host)
   current=owner
   let prior=Promise.resolve()
   function queue<T>(work:()=>Promise<T>){

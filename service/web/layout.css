@@ -1179,3 +1179,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid #3080ff;outline-off
 .q-files{margin:10px 0 14px;display:grid;gap:8px}
 .q-files>strong{font-size:13.5px;font-weight:620}
 .q-file>small{display:block;margin-bottom:2px;color:var(--muted);font-size:12.5px}
+/* Orca 新版本提示 */
+.host-note{margin:0;padding:6px 12px;font-size:12px;line-height:1.5;color:#a45216;overflow-wrap:anywhere}
+.fold .host-note{display:none}
+:root[data-scheme=dark] .host-note{color:var(--warning)}

@@ -32,7 +32,7 @@ OFFLINE = '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(a
 ROLES = ('menu', 'connector')
 # Suites that share the small synthetic desktop in fixture.cjs / init.cjs.
 SHARED = ('multi-device multi-device-files reply-edges owner-cases attachment-limits delivery-files delivery-places identity-binding '
-          'entry-isolation new-chat-reuse masked-paths pending-items question-review reply-once answer-format unopened-chat office-documents file-versions file-rules').split()
+          'entry-isolation orca-compat new-chat-reuse masked-paths pending-items question-review reply-once answer-format unopened-chat office-documents file-versions file-rules').split()
 # Suites that bind their own temporary home.
 ALONE = 'delivery-bundles delivery-text-paths scene-images page-preview delivery-security revocation'.split()
 # PDF pages are rendered by a system helper that the offline sandbox would block.

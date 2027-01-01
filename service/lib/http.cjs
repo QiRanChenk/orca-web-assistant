@@ -159,6 +159,7 @@ function serve({bridge,files,identity,origin=ORIGIN,load={requests:0}}){
    try{result=await job}finally{s.pending--}
    s.assert();
    if((a==='snapshot'||a==='grantBots')&&usageAllowed(s,result.epoch))result.weeklyUsage=true;
+   if(a==='snapshot'||a==='grantBots'){const notice=bridge.notice?.();if(notice)result.notice=notice}
    if((a==='file'||a==='chatFile')&&Buffer.isBuffer(result?.data)){
     res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':result.data.length,'Content-Disposition':'attachment',...(result.tag?{'X-Orca-Picture':result.tag}:{})});
     return res.end(result.data);

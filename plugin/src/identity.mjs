@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {execFileSync} from 'node:child_process'
-import {desktopVersion} from './contract.mjs'
+import {hostKind,pendingText} from './host.mjs'
 
 const app='/Applications/Orca.app'
 const contents=app+'/Contents'
@@ -100,15 +100,17 @@ export function verifyOrigin(folder,notify=()=>{}) {
     const facts=factsFromOS(run)
     const kind=workerKind(facts)
     assert(kind && facts.ownerPid===owner && fs.realpathSync.native(facts.exec)===facts.exec)
-    stage='Orca 签名和版本'
+    stage='Orca 签名'
     checkSignature(app,'com.stablyai.orca',run)
     if(kind==='bun')checkSignature(runtime,'orca-runtime',run)
     if(facts.exec===helperExec)checkSignature(helper,'com.stablyai.orca.helper',run)
-    assert(run('/usr/bin/plutil',['-extract','CFBundleShortVersionString','raw',contents+'/Info.plist'])===desktopVersion)
+    // Read only after the signature holds, so the number comes from Orca itself.
+    const desktop=run('/usr/bin/plutil',['-extract','CFBundleShortVersionString','raw',contents+'/Info.plist'])
+    if(hostKind(desktop)==='other'){notify(pendingText(desktop),desktop);return null}
     stage='本地插件内容和权限'
     assert(inspected(JSON.parse(run(cli,['plugin','inspect',folder,'--json'])),folder))
     const valid=()=>process.ppid===owner&&process.connected===true&&currentInstall(folder,uid)
     assert(valid())
-    return {home,profile,user,env,owner,valid}
+    return {home,profile,user,env,owner,valid,desktop}
   }catch{notify('未接入，未通过'+stage+'核验。请保留原助手。');return null}
 }

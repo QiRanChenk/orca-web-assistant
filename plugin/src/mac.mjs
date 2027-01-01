@@ -14,12 +14,13 @@ const folder=path.resolve(fileURLToPath(new URL('../',import.meta.url)))
 export function production(notify){
     const identity=verifyOrigin(folder,notify)
     if(!identity)return null
-    const {home,user,env,profile,owner:parent,valid}=identity
+    const {home,user,env,profile,owner:parent,valid,desktop:hostVersion}=identity
     const shared=path.join(home,'Library/Application Support')
     const support=path.join(shared,'__OWA_STORAGE_LOCAL__')
     const book=rulebook(path.join(shared,'__OWA_STORAGE_RECEIPTS__'))
     const bundle=path.join(home,'Applications/Orca 网页助手.app')
     return {
+      hostVersion,
       rules:{view:()=>{if(!valid())throw problem('unsafe');return book.view()},change:async op=>{if(!valid())throw problem('unsafe');return book.change(op)}},
       acquire:()=>{if(!valid())throw problem('unsafe');return reserveDirectory(support)},
       async verify(signal){

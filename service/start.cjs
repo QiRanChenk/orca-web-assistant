@@ -28,5 +28,5 @@ if (process.argv.length === 2 && fs.fstatSync(3).isSocket()) {
       try{checkBinding();await bridge.status()}catch{end()}
       finally{testing=false}
     },12000);
-  }).catch(fail);
+  }).catch(e => process.exit(e?.code === 'version' ? 3 : 1));
 } else fail();

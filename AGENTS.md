@@ -8,7 +8,7 @@
 | --- | --- |
 | `app/` | 菜单栏应用（Swift）。外网相关代码在 `#if EXTERNAL_ENTRY` 内 |
 | `service/` | 本机服务。`start.cjs` 是唯一入口，`menu` 和 `connector` 两种身份在启动时固定 |
-| `service/lib/` | `core` 会话与操作，`orca` 桌面接口，`replies` 答复，`identity` 登录，`delivery`/`files`/`folders` 文件，`gate` 文件规则判断，`rules` 规则默认值和格式（构建时复制进插件），`masks` 路径遮盖 |
+| `service/lib/` | `core` 会话与操作，`orca` 桌面接口，`replies` 答复，`identity` 登录，`delivery`/`files`/`folders` 文件，`gate` 文件规则判断，`rules` 规则默认值和格式（构建时复制进插件），`masks` 路径遮盖，`compat` Orca 更新后的自检 |
 | `service/web/` | 网页，无框架，无外部资源 |
 | `service/{supervise,connector,wire,policy_check}.py` | 外网入口在 Mac 上的部分 |
 | `office/` | 办公室视图的源码，构建为 `web/office.js` |
@@ -53,7 +53,9 @@
 
 ## 适配新版 Orca
 
-`service/lib/orca.cjs` 使用 Orca 自带的客户端和内部接口，每个版本都可能变化。先核对方法、权限和回执的含义，再改 `version.json` 的 `orca`，然后跑全部测试。不要放宽版本检查来绕过不兼容。
+`service/lib/orca.cjs` 使用 Orca 自带的客户端和内部接口，每个版本都可能变化。先核对方法、权限和回执的含义，再改 `version.json` 的 `orca`，然后跑全部测试。`service/lib/compat.cjs` 里的摘要须与新版一致，`orca-compat` 测试会列出变化，先看懂变化的含义再更新。
+
+小版本更新后的自检也在这个文件里。它只许读取，不能用写入方法试探；签名核验失败、主次版本变化或字段对不上都要停止，写入方法定义对不上就停用该操作。不要为了绕过不兼容去放宽这些判断。
 
 ## 不能碰的边界
 

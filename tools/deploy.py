@@ -138,7 +138,7 @@ class Host:
             rows = run('/usr/sbin/lsof', '-anP', '-p', pid, '-iTCP', '-FT').splitlines()
             if [r for r in rows if r.startswith('TST=')] != ['TST=LISTEN']:
                 return False
-        if self.site.external and self.job():
+        if self.site.external and self.job() and not self.waiting_for_update():
             child = run('/usr/bin/pgrep', '-P', self.job()).split()
             if len(child) != 1:
                 return False
@@ -148,6 +148,11 @@ class Host:
             direct = 'n' + str(self.runtime / 'direct.sock')
             return sum(r.startswith('f') for r in rows) <= 2 + int(direct in rows)
         return True
+
+    def waiting_for_update(self):
+        """The supervisor idles without a child after Orca changed. That must not block the fix."""
+        p = self.runtime / 'process.state'
+        return p.is_file() and p.read_text() == 'version'
 
     def agent_bytes(self):
         service = self.live / SERVICE_IN_APP

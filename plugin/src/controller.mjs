@@ -1,17 +1,19 @@
 import {randomUUID} from 'node:crypto'
 import {problem} from './channel.mjs'
+import {hostKind} from './host.mjs'
 
 const backoff=[1200,4200,14000]
 const now=()=>Date.now()
 const tick=state=>state==='ready'?25000:8000
 
 export class Controller {
-  constructor(adapter,publish) {
+  constructor(adapter,publish,host='') {
+    const orca=adapter?.hostVersion||host
     this.adapter=adapter
     this.publish=publish
     this.abort=new AbortController()
     this.state={generation:randomUUID(),epoch:0,revision:0,local:adapter?'checking':'unavailable',desktop:'unknown',
-      relay:'unknown',edge:'unknown',desired:false,owned:false,edgeAt:0}
+      relay:'unknown',edge:'unknown',desired:false,owned:false,edgeAt:0,orca,host:orca?hostKind(orca):'tested'}
     this.closed=false
     this.failures=0
     this.samples=0

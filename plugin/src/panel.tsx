@@ -3,6 +3,7 @@ import {atom, Badge, Box, Button, Callout, Heading, IconButton, plugin, read, Ro
 import {loopback,external,version,revision} from './contract.mjs'
 import {action,available,canControl,desktopText,edgeText,localText,relayText,wantsStop,type Snapshot} from './protocol'
 import {Rules,loadRules} from './rules'
+import {pendingText} from './host.mjs'
 
 const state=atom<Snapshot|null>(null)
 const retired=atom<string[]>([])
@@ -61,11 +62,11 @@ function advice(s:Snapshot){
   case 'package':return '请保留原签名应用并核对修订版本。'
   case 'node':return '本机服务需要原有的 Node 22。'
   case 'storage':return '无法读取自动启动偏好，未启动服务。'
-  case 'unavailable':return '未通过宿主核验，请保留原助手并查看插件日志。'
+  case 'unavailable':return s.host==='other'?pendingText(s.orca):'未通过宿主核验，请保留原助手并查看插件日志。'
   case 'failed':return '已停止重试。请检查运行环境后启动。'
   case 'unresponsive':return '未收到回复，保留原进程。请先保存草稿。'
   case 'runtime':return '桌面进程已更换。请先保存草稿，再停止并启动本机服务。'
-  case 'version':return '桌面版本与原服务不兼容。'
+  case 'version':return pendingText(s.orca)
   case 'binding':return '请核对原有的登录绑定。'
   case 'health':return '网页探测失败，等待下次检查。'
   case 'offline':case 'waiting':return '请保持 Orca 桌面窗口可用。'
@@ -80,7 +81,7 @@ export default function Panel(){
  const ext=s?.edge==='online'
  const noHost=!s||s.local==='unavailable'
  const deps=s?.desktop==='ready'&&s?.relay==='ready'
- const problem=s?.desktop==='version'?'桌面版本不兼容，聊天暂不可用。':
+ const problem=s?.desktop==='version'||s?.local==='version'?pendingText(s.orca):
   !deps?'依赖尚未就绪，网页可达也可能无法聊天。':
   ext?'聊天依赖就绪，实际收发需本人登录。':'入口尚未核实，请检查网络。'
  return <Stack gap="md">
@@ -94,6 +95,7 @@ export default function Panel(){
     <Badge tone={up?'success':!s||s.local==='paused'?'neutral':'warning'}>{s?localText[s.local]:'检测中'}</Badge>
    </Row>
    <Text size="sm" muted>{s?advice(s):'正在获取状态。'}</Text>
+   {s?.host==='newer'&&s.local==='online'?<Callout tone="warning">{'Orca '+s.orca+' 是新版本，未完整验证。停用的操作会在网页里说明。'}</Callout>:null}
    {read(confirmStop)&&s?.owned?<Stack gap="sm">
     <Callout tone="warning">停止会断开本机登录。请先保存草稿和附件，等待收发完成。{external?'外网不受此操作影响。':''}</Callout>
     <Row gap="sm" wrap>

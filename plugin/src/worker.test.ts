@@ -3,6 +3,7 @@ import * as entry from './worker'
 import {moduleFor} from './worker'
 import type {Adapter} from './controller.mjs'
 import {rulebook} from './rulebook.mjs'
+import {hostKind,pendingText} from './host.mjs'
 import rules from './rules.cjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -234,4 +235,22 @@ test('only the control panel can change rules; a refusal returns the latest view
   assert.ok(/1 到 1024/.test(no.refused));assert.equal(no.view.hidden,false)
   assert.deepEqual(h.callsOf('storage.set'),[]);assert.deepEqual(w.refusals,[])
  }finally{await w.deactivate()}
+})
+
+test('a newer patch release runs with a clear label; an unsupported one names the version and starts nothing',async()=>{
+ for(const [v,kind] of [['__OWA_ORCA_VERSION__','tested'],['0.0.1','other'],['99.0.0','other'],['__OWA_ORCA_VERSION__-beta','other'],['<b>','other']])assert.equal(hostKind(v),kind)
+ assert.equal(hostKind('1.4.10','1.4.9'),'newer');assert.equal(hostKind('1.4.9','1.4.10'),'other');assert.equal(hostKind('1.5.0','1.4.9'),'other')
+ const a=lab(),h=host(),newer='__OWA_ORCA_VERSION__'.replace(/\d+$/,n=>String(Number(n)+1))
+ const w=await mountWorker(moduleFor(()=>({...a.fixture,hostVersion:newer})),{host:h})
+ try{
+  await wait(a.alive)
+  assert.equal(await w.command('assistant.refresh'),'本机在线 · 外网可达 · 聊天依赖就绪 · 新版本未完整验证')
+  const s=await w.request('assistant.state');assert.equal(s.host,'newer');assert.equal(s.orca,newer)
+ }finally{await w.deactivate()}
+ const h2=host(),w2=await mountWorker(moduleFor(notify=>{notify(pendingText('99.0.0'),'99.0.0');return null}),{host:h2})
+ try{
+  const s=await w2.request('assistant.state');assert.equal(s.local,'unavailable');assert.equal(s.host,'other');assert.equal(s.orca,'99.0.0')
+  assert.ok(JSON.stringify(h2.callsOf('statusBar.update')).includes('待适配 Orca 99.0.0'))
+  assert.ok(w2.logs.some(x=>JSON.stringify(x).includes('Orca 已更新到 99.0.0，网页助手待适配')))
+ }finally{await w2.deactivate()}
 })
