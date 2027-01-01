@@ -4,7 +4,7 @@ import {loopback,external,version,revision} from './contract.mjs'
 import {action,available,canControl,desktopText,edgeText,localText,relayText,wantsStop,type Snapshot} from './protocol'
 import {Rules,loadRules} from './rules'
 import {pendingText} from './host.mjs'
-import {issueText} from './adapt.mjs'
+import {issueText} from './issues.mjs'
 
 const state=atom<Snapshot|null>(null)
 const retired=atom<string[]>([])

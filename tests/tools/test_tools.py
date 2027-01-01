@@ -2,6 +2,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -114,6 +115,26 @@ class BindingTests(Case):
             bind_identity.save(s, doc, self.dir)
         with self.assertRaises(ConfigError):
             bind_identity.binding(s, self.given | {'clientSecret': 'short'})
+
+
+class PanelTests(Case):
+    def test_the_panel_loads_nothing_that_only_exists_in_the_background_process(self):
+        """Panel tests run in Node, so a node: import would only fail inside Orca."""
+        src = ROOT / 'plugin/src'
+        seen, queue = set(), ['panel.tsx']
+        while queue:
+            name = queue.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            # Type-only imports disappear when the panel is compiled.
+            text = re.sub(r'(?m)^import type .*$', '', (src / name).read_text(encoding='utf8'))
+            for target in re.findall(r"""(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]""", text):
+                if target == 'orca':
+                    continue
+                self.assertTrue(target.startswith('./'), f'{name} 引用了 {target}')
+                queue.append(next(n for n in (target[2:], target[2:] + '.ts', target[2:] + '.tsx') if (src / n).is_file()))
+        self.assertIn('issues.mjs', seen)
 
 
 class FakeHost(deploy.Host):
