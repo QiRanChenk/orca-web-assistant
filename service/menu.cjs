@@ -27,6 +27,7 @@ setInterval(() => { if (process.ppid !== parent) close(); }, 2000).unref();
 const {support} = require('./deployment.cjs').current();
 const {ROOT, PORT, ORIGIN, secureDir, token} = require('./lib/base.cjs');
 let checkBinding;
+const {failure} = require('./lib/compat.cjs');
 const classify = err => ['version','offline','runtime'].includes(err?.code) ? err.code : 'failed';
 
 function exchange(route, payload) {
@@ -79,6 +80,9 @@ pipe.on('data', async part => {
   if (i < 0) return;
   const line = buf.slice(0, i);
   buf = buf.slice(i+1);
+  // Only the plugin asks this, after an Orca update. Fixed codes, no text from the desktop.
+  const ask = /^ISSUES ([0-9]{1,18})$/.exec(line);
+  if (ask && !busy && !buf && bridge) { pipe.write('ISSUES ' + ask[1] + ' ' + bridge.issues() + '\n'); return; }
   if (busy || buf || !/^CHECK [0-9]{1,18}$/.test(line)) return close('failed');
   busy = true;
   const state = await health();
@@ -93,7 +97,7 @@ async function start() {
   page = fs.readFileSync(path.join(ROOT, 'web', 'index.html'));
   try { ({machine,bridge,checkBinding} = await require('./runtime.cjs').start()); }
   catch (e) {
-    return close(e.code === 'EADDRINUSE' ? 'busy' : e.code === 'binding' ? 'binding' : classify(e));
+    return close(e.code === 'EADDRINUSE' ? 'busy' : e.code === 'binding' ? 'binding' : (classify(e) + ' ' + failure(e)).trim());
   }
   machine.on('error', () => close('failed'));
   machine.on('close', () => { if (!closing) close('failed'); });

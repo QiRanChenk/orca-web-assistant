@@ -4,6 +4,9 @@ import {moduleFor} from './worker'
 import type {Adapter} from './controller.mjs'
 import {rulebook} from './rulebook.mjs'
 import {hostKind,pendingText} from './host.mjs'
+import {allowed,desk,request,stateOf,FILE,type AdaptRecord,type Desk} from './adapt.mjs'
+import {Controller} from './controller.mjs'
+import {up} from './samples'
 import rules from './rules.cjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -253,4 +256,90 @@ test('a newer patch release runs with a clear label; an unsupported one names th
   assert.ok(JSON.stringify(h2.callsOf('statusBar.update')).includes('待适配 Orca 99.0.0'))
   assert.ok(w2.logs.some(x=>JSON.stringify(x).includes('Orca 已更新到 99.0.0，网页助手待适配')))
  }finally{await w2.deactivate()}
+})
+
+const bumped='__OWA_ORCA_VERSION__'.replace(/\d+$/,n=>String(Number(n)+1))
+function requests(result:'sent'|'failed'|'unknown'='sent',saved:unknown=null){
+ const bodies:any[]=[],marks:string[]=[];let record:any=saved,ready=true,broken=false
+ const d:Desk={async ready(){return ready},async submit(b){marks.push(record?.state);bodies.push(b);return result}}
+ return {bodies,marks,record:()=>record,wake:()=>{ready=true},sleep:()=>{ready=false},spoil:()=>{broken=true},
+  help:{desk:d,pause:5,store:{async get(){if(broken)throw Error('store');return record},async set(r:AdaptRecord){if(broken)throw Error('store');record={...r}}}}}
+}
+test('a full stop after an Orca update is reported once by itself, with versions and failed checks only',async()=>{
+ const q=requests();let c=new Controller(null,()=>{},'99.0.0',q.help)
+ c.boot(true);await c.openHelp();await wait(()=>c.snapshot().adapt==='sent')
+ assert.equal(q.bodies.length,1);assert.deepEqual(q.marks,['sending'],'recorded before it is sent')
+ const body=q.bodies[0]!
+ assert.deepEqual(Object.keys(body),['format','by','at','orca','web','plugin','stopped','issues'])
+ assert.deepEqual([body.by,body.orca,body.stopped,body.issues],['auto',{verified:'__OWA_ORCA_VERSION__',installed:'99.0.0'},true,['版本号超出自检范围']])
+ for(let i=0;i<4;i++)c.update({})
+ await c.adapt('auto');await c.adapt('person');assert.equal(q.bodies.length,1);await c.close()
+ // Another start, with the same Orca, sends nothing. A different Orca version is a new case.
+ c=new Controller(null,()=>{},'99.0.0',q.help);c.boot(true);await c.openHelp();await new Promise(r=>setTimeout(r,40))
+ assert.equal(q.bodies.length,1);assert.equal(c.snapshot().adapt,'sent');await c.close()
+ c=new Controller(null,()=>{},'99.0.1',q.help);c.boot(true);await c.openHelp();await wait(()=>q.bodies.length===2);await c.close()
+})
+test('failed or unclear requests are never repeated by themselves; waiting for Orca sends nothing',async()=>{
+ for(const result of ['failed','unknown'] as const){
+  const q=requests(result);let c=new Controller(null,()=>{},'99.0.0',q.help)
+  c.boot(true);await c.openHelp();await wait(()=>c.snapshot().adapt===result);c.update({});await c.close()
+  c=new Controller(null,()=>{},'99.0.0',q.help);c.boot(true);await c.openHelp();await new Promise(r=>setTimeout(r,40));assert.equal(q.bodies.length,1)
+  await c.adapt('person');assert.equal(q.bodies.length,2);assert.equal(q.bodies[1].by,'person');await c.close()
+ }
+ const late=requests();late.sleep();let c=new Controller(null,()=>{},'99.0.0',late.help);c.boot(true);await c.openHelp()
+ await new Promise(r=>setTimeout(r,30));assert.equal(late.bodies.length,0);assert.equal(late.record(),null);late.wake();await wait(()=>late.bodies.length===1);await c.close()
+ const never=requests();never.sleep();c=new Controller(null,()=>{},'99.0.0',never.help);c.boot(true);await c.openHelp();await new Promise(r=>setTimeout(r,400))
+ assert.equal(never.bodies.length,0);assert.equal(never.record(),null);assert.equal(c.snapshot().adapt,'idle');await c.close()
+ for(const damaged of ['text',{orca:'99.0.0'},{orca:'99.0.0',at:1,state:'other'}]){
+  const q=requests('sent',damaged);c=new Controller(null,()=>{},'99.0.0',q.help);c.boot(true);await assert.rejects(c.openHelp());c.update({});assert.equal(q.bodies.length,0);await c.close()
+ }
+ const lost=requests();lost.spoil();c=new Controller(null,()=>{},'99.0.0',lost.help);c.boot(true);await assert.rejects(c.openHelp());c.update({})
+ assert.equal(lost.bodies.length,0);assert.equal(c.snapshot().adapt,'off');await assert.rejects(c.adapt('person'));await c.close()
+})
+test('a running newer version waits for the button; the panel is the only way in',async()=>{
+ const a=lab(),h=host(),q=requests();let refuse=''
+ const fixture:Adapter={...a.fixture,hostVersion:bumped,launch(e,lost){const child=a.fixture.launch(e,lost);return {...child,async issues(){return ['send','new']},
+  async ready(){if(refuse)throw Object.assign(Error(refuse),{code:'version',detail:refuse})}}}}
+ const w=await mountWorker(moduleFor((_notify,offer)=>{offer(q.help.desk);return fixture}),{host:h})
+ try{
+  await wait(a.alive);await w.command('assistant.refresh');const s=await w.request('assistant.state')
+  assert.equal(s.local,'online');assert.equal(s.adapt,'idle');assert.deepEqual(s.issues,['send','new']);assert.equal(q.bodies.length,0)
+  await assert.rejects(w.request('assistant.adapt',{generation:s.generation}));await assert.rejects(w.request('assistant.adapt',{generation:'old'},caller))
+  await assert.rejects(w.request('assistant.adapt',{generation:s.generation,to:'x'} as never,caller));assert.equal(q.bodies.length,0)
+  const done=await w.request('assistant.adapt',{generation:s.generation},caller)
+  assert.equal(done.adapt,'sent');assert.deepEqual(q.bodies[0].issues,['发送和答复','新建对话']);assert.equal(q.bodies[0].stopped,false)
+  await w.request('assistant.adapt',{generation:s.generation},caller);assert.equal(q.bodies.length,1)
+  assert.equal((h.data().storage['adapt-request-v1'] as any).state,'sent')
+ }finally{await w.deactivate()}
+ refuse='history'
+ const h2=host(),q2=requests(),w2=await mountWorker(moduleFor((_notify,offer)=>{offer(q2.help.desk);return fixture}),{host:h2})
+ try{
+  await wait(()=>q2.bodies.length===1);assert.deepEqual(q2.bodies[0].issues,['对话记录']);assert.equal(q2.bodies[0].by,'auto')
+  assert.equal((await w2.request('assistant.state')).local,'version')
+ }finally{await w2.deactivate()}
+ // Not configured, or the verified version: no button and no request.
+ const h3=host(),w3=await mountWorker(moduleFor((notify,offer)=>{notify('x','99.0.0');offer(null);return null}),{host:h3})
+ try{const s=await w3.request('assistant.state');assert.equal(s.adapt,'off');await assert.rejects(w3.request('assistant.adapt',{generation:s.generation},caller))}finally{await w3.deactivate()}
+})
+test('repeat rules and the exact official command',async()=>{
+ const s={...up,host:'other' as const,orca:'99.0.0',issues:['history','<x>','token=1']},t=1e12
+ const r=(state:AdaptRecord['state'],patch={}):AdaptRecord=>({orca:'99.0.0',web:request(s,'auto').web,at:t,by:'auto',state,...patch})
+ assert.deepEqual(request({...s,orca:'9 rm'},'auto',t).issues,['对话记录']);assert.equal(request({...s,orca:'9 rm'},'auto',t).orca.installed,'unknown')
+ for(const state of ['sending','sent','failed','unknown'] as const)assert.equal(allowed(s,r(state),'auto',t+9e9),false)
+ assert.equal(allowed({...s,host:'tested'},null,'person',t),false);assert.equal(allowed({...s,host:'newer',local:'online'},null,'auto',t),false)
+ assert.equal(allowed(s,r('sent'),'person',t+1000),false);assert.equal(allowed(s,r('sent'),'person',t+9e7),true);assert.equal(allowed(s,r('sent',{web:'0'}),'person',t),true)
+ assert.equal(allowed(s,r('sending'),'person',t+1000),false);assert.equal(stateOf(s,r('sending'),t+121000),'unknown');assert.equal(stateOf(s,r('sent'),t+9e7),'again')
+ const id=[8,4,4,4,12].map(n=>'a'.repeat(n)).join('-'),folder=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'owa-adapt-')));fs.chmodSync(folder,0o700)
+ let reply='',calls:any[]=[];const run=(bin:string,args:string[],o:any,cb:any)=>{calls.push([bin,args,o.shell,Object.keys(o.env)]);cb(null,reply)}
+ const base={cli:'/orca',env:{HOME:'/h'},profile:'/p',folder,valid:()=>true,run}
+ for(const bad of ['','x','--id',id+'0'])assert.equal(desk({...base,id:bad}),null)
+ const d=desk({...base,id})!
+ for(const [text,out] of [['{"ok":true}','sent'],['{"ok":false,"error":{"code":"runtime_error"}}','failed'],['{"ok":false,"error":{"code":"runtime_timeout"}}','unknown'],['','unknown'],['null','unknown']]){
+  reply=text!;assert.equal(await d.submit(request(s,'auto',t)),out)
+ }
+ assert.deepEqual(calls[0],['/orca',['automations','run','--id',id,'--environment','local','--json'],false,['HOME','ORCA_USER_DATA_PATH']])
+ const f=path.join(folder,FILE);assert.equal(fs.statSync(f).mode&0o777,0o600);assert.deepEqual(JSON.parse(fs.readFileSync(f,'utf8')),request(s,'auto',t));assert.deepEqual(fs.readdirSync(folder),[FILE])
+ fs.chmodSync(folder,0o755);calls=[];await assert.rejects(d.submit({}));await assert.rejects(desk({...base,id,valid:()=>false})!.submit({}));assert.equal(calls.length,0)
+ reply='{"result":{"target":{"kind":"local"},"app":{"running":true},"runtime":{"reachable":true,"state":"starting"}}}';assert.equal(await d.ready(),false)
+ reply=reply.replace('starting','ready');assert.equal(await d.ready(),true);fs.rmSync(folder,{recursive:true})
 })

@@ -2,7 +2,7 @@
 import type {RulesView,Snapshot} from './protocol'
 import rules from './rules.cjs'
 export const up:Snapshot={local:'online',edge:'online',relay:'ready',desktop:'ready',desired:true,owned:true,
- generation:'synthetic',epoch:2,revision:1,edgeAt:1,orca:'__OWA_ORCA_VERSION__',host:'tested'}
+ generation:'synthetic',epoch:2,revision:1,edgeAt:1,orca:'__OWA_ORCA_VERSION__',host:'tested',issues:[],adapt:'off'}
 export function example(patch:Partial<Snapshot>={}):Snapshot{return {...up,...patch}}
 const {words,starts,endings,hidden,password,maxMB}=rules.DEFAULTS
 // 面板测试和截图用的合成规则，文件名全部自编。

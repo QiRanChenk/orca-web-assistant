@@ -85,5 +85,21 @@ const [x,y,z]=compat.TESTED.split('.').map(Number),newer=[x,y,z+1].join('.');
  version=compat.TESTED;o=use();await o.status();same(runs,0);same(o.notice(),'');sent=[];await o.create(bot,uid());same(sent,['bots.session.start']);
  runtime='run2';await assert.rejects(o.status(),e=>e.code==='runtime');count++;
  compat.inspect=real;
+
+ // Short codes only, and the real menu process over its private channel.
+ same(compat.failure(Object.assign(new Failure(503,'version','x'),{why:'bots.list'})),'bots');same(compat.failure(Object.assign(new Failure(503,'version','x'),{why:'/secret text'})),'fields');
+ same(compat.failure(new Failure(503,'offline','x')),'');same(compat.issues(r),'send,new');same(compat.issues(undefined),'none');
+ if(process.argv[3]==='menu'){
+  const fs=require('node:fs'),home=require('node:os').homedir(),{support}=require(root+'/deployment.cjs').current(),{PORT,ROOT}=load('base');
+  const {startChild}=await import(path.resolve(__dirname,'../../plugin/src/channel.mjs'));
+  const begin=(name,stub)=>{const entry=path.join(home,name);fs.writeFileSync(entry,stub+'\nrequire('+JSON.stringify(root+'/start.cjs')+');');
+   return startChild({node:process.execPath,entry,support,home,user:'example',port:PORT},()=>{})};
+  let c=begin('refused.cjs',`const f=${JSON.stringify(root+'/runtime.cjs')};require.cache[f]={id:f,filename:f,loaded:true,exports:{start:async()=>{throw Object.assign(Error('private text'),{code:'version',why:'agentSession.history'})}}};`);
+  await assert.rejects(c.ready(),e=>e.code==='version'&&e.detail==='history');await c.stop();count++;
+  c=begin('partial.cjs',`const f=${JSON.stringify(root+'/runtime.cjs')};require.cache[f]={id:f,filename:f,loaded:true,exports:{start:async()=>{
+   const machine=require('node:http').createServer((q,s)=>{q.resume();s.end(q.method==='GET'?require('node:fs').readFileSync(${JSON.stringify(ROOT+'/web/index.html')}):'{"active":false,"until":0}')});machine.shutdown=()=>machine.close();
+   await new Promise(r=>machine.listen(${PORT},'127.0.0.1',r));return {machine,checkBinding(){},bridge:{status:async()=>{},issues:()=>'send,new'}}}}};`);
+  await c.ready();same(await c.issues(),['send','new']);same(await c.check(),'ok');same(await c.issues(),['send','new']);await c.stop();
+ }
  console.log('checks passed: '+count);
 })().catch(e=>{console.error(e);process.exit(1)});

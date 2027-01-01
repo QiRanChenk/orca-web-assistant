@@ -29,8 +29,8 @@ export function reserveDirectory(dir) {
   return { valid, release(){if(!closed){closed=true;fs.closeSync(fd)}} }
 }
 
-const ack=/^(?:READY [0-9]+|STATUS [0-9]+ (?:ok|health|version|offline|runtime|failed))$/
-const rejection=/^FAIL (busy|binding|node|private|version|offline|runtime|failed|health)$/
+const ack=/^(?:READY [0-9]+|STATUS [0-9]+ (?:ok|health|version|offline|runtime|failed)|ISSUES [0-9]+ [a-z,]{1,40})$/
+const rejection=/^FAIL (busy|binding|node|private|version|offline|runtime|failed|health)(?: ([a-z]{1,12}))?$/
 export function startChild({node,entry,support,home,user,port},onLoss) {
   const proc=spawn(node,['--no-global-search-paths',entry],{
     cwd:support,env:{HOME:home,USER:user,LANG:'zh_CN.UTF-8',PATH:'/usr/bin:/bin:/usr/sbin:/sbin'},
@@ -73,7 +73,7 @@ export function startChild({node,entry,support,home,user,port},onLoss) {
       return
     }
     const fail=rejection.exec(line)
-    if(fail){settle(problem(fail[1]));return}
+    if(fail){settle(Object.assign(problem(fail[1]),{detail:fail[2]||''}));return}
     if(!ack.test(line)){settle(problem('protocol'));return}
     settle(null,line)
   })
@@ -95,6 +95,15 @@ export function startChild({node,entry,support,home,user,port},onLoss) {
       const s=await reply
       if(!s.startsWith('STATUS '+n+' '))throw problem('protocol')
       return s.split(' ')[2]
+    },
+    async issues(){
+      if(!accepted||ended||stopped||!fd.writable||pending||late)throw problem('broken')
+      const n=++sequence,reply=next(4000)
+      fd.write('ISSUES '+n+'\n',e=>{if(e)settle(problem('broken'))})
+      const s=await reply
+      if(!s.startsWith('ISSUES '+n+' '))throw problem('protocol')
+      const codes=s.split(' ')[2]
+      return codes==='none'?[]:codes.split(',')
     },
     stop(){
       if(closing)return closing

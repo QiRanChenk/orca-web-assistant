@@ -1,19 +1,22 @@
 import {randomUUID} from 'node:crypto'
 import {problem} from './channel.mjs'
 import {hostKind} from './host.mjs'
+import {allowed,request,stateOf,stopped} from './adapt.mjs'
 
 const backoff=[1200,4200,14000]
 const now=()=>Date.now()
 const tick=state=>state==='ready'?25000:8000
 
 export class Controller {
-  constructor(adapter,publish,host='') {
+  constructor(adapter,publish,host='',help=null) {
     const orca=adapter?.hostVersion||host
     this.adapter=adapter
     this.publish=publish
     this.abort=new AbortController()
     this.state={generation:randomUUID(),epoch:0,revision:0,local:adapter?'checking':'unavailable',desktop:'unknown',
-      relay:'unknown',edge:'unknown',desired:false,owned:false,edgeAt:0,orca,host:orca?hostKind(orca):'tested'}
+      relay:'unknown',edge:'unknown',desired:false,owned:false,edgeAt:0,orca,host:orca?hostKind(orca):'tested',issues:orca&&hostKind(orca)==='other'?['version']:[],adapt:'off'}
+    // {desk, store}: present only when the owner configured where requests go.
+    this.help=help
     this.closed=false
     this.failures=0
     this.samples=0
@@ -27,8 +30,48 @@ export class Controller {
     // the person is reading an older panel. Routine checks keep the epoch.
     if(['owned','desired'].some(k=>k in patch&&this.state[k]!==patch[k]))this.state.epoch++
     Object.assign(this.state,patch)
+    if(this.record!==undefined)this.state.adapt=this.adapting?'sending':stateOf(this.state,this.record)
     this.state.revision++
     this.publish(this.snapshot())
+    if(this.record!==undefined&&!this.adapting&&!this.automatic&&allowed(this.state,this.record,'auto')){
+      // One attempt per start. A record for this Orca version stops any later one.
+      this.automatic=true
+      void this.adapt('auto').catch(()=>{})
+    }
+  }
+  async openHelp(){
+    if(!this.help?.desk||this.closed||this.record!==undefined)return
+    const r=await this.help.store.get()
+    // An unreadable record must not turn into a second request.
+    if(r!=null&&!(typeof r.orca==='string'&&Number.isSafeInteger(r.at)&&['sending','sent','failed','unknown'].includes(r.state)))throw problem('storage')
+    this.record=r??null
+    this.update({})
+  }
+  adapt(by){
+    if(this.closed||this.record===undefined)return Promise.reject(problem('unavailable'))
+    if(this.adapting)return this.adapting
+    if(!allowed(this.state,this.record,by))return Promise.resolve(this.snapshot())
+    const note=async state=>{
+      this.record={orca:this.state.orca,web:request(this.state,by).web,at:now(),by,state}
+      await this.help.store.set(this.record)
+    }
+    const work=async()=>{
+      // Orca may still be starting. Waiting sends nothing and leaves no record.
+      for(let n=0;!await this.help.desk.ready();n++){
+        if(this.closed||n>=(by==='auto'?20:0))throw problem('offline')
+        await new Promise(r=>{const t=setTimeout(r,this.help.pause??15000);t.unref?.()})
+      }
+      if(this.closed||by==='auto'&&!stopped(this.state))return
+      const body=request(this.state,by)
+      // Written before sending, so a crash in between can never send twice by itself.
+      await note('sending')
+      let result='unknown'
+      try{result=await this.help.desk.submit(body)}catch(e){if(e.code==='unsafe')result='failed'}
+      await note(result)
+    }
+    this.adapting=work().finally(()=>{this.adapting=undefined;this.update({})}).then(()=>this.snapshot())
+    this.update({})
+    return this.adapting
   }
   serial(action){
     const task=this.queue.then(async()=>{if(!this.closed)await action();return this.snapshot()})
@@ -62,6 +105,7 @@ export class Controller {
       this.adapter.relay(signal).catch(()=>'unknown')
     ]).then(([desktop,relay])=>{
       const changed=desktop!==this.state.desktop
+      if(relay==='version'&&!this.state.issues.length)this.state.issues=['external']
       this.update({desktop,relay})
       this.deadlines.desktop=now()+tick(desktop)
       if(changed && !this.child && !this.blocked && this.state.desired){
@@ -181,6 +225,7 @@ export class Controller {
       const child=this.adapter.launch(entry,()=>this.lost(child))
       this.child=child
       await child.ready()
+      if(this.state.host==='newer'&&child.issues)this.state.issues=await child.issues().catch(()=>['fields'])
       if(this.closed||this.child!==child)return
       // READY itself follows HTTP, binding and desktop checks in menu.cjs.
       this.deadlines.local=now()+20000
@@ -193,6 +238,7 @@ export class Controller {
         this.update({local:'waiting',owned:false});return
       }
       if(['busy','binding','version','unsafe','node','package','private'].includes(e.code)){
+        if(e.code==='version')this.state.issues=[e.detail||'version']
         this.fail(e.code==='private'?'unsafe':e.code);return
       }
       this.retry()

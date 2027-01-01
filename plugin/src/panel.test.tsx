@@ -123,3 +123,17 @@ test('after an Orca update the panel says what happened instead of a generic ref
   }finally{await p.unmount()}
  }
 })
+
+test('the adaptation card appears only when configured and needed, and one press sends one request',async()=>{
+ let state:Snapshot={...up,orca:'99.0.2',host:'newer',adapt:'idle',issues:['send']},asked=0
+ const h=mockHost({requests:{'assistant.state':()=>state,'assistant.rules':()=>sampleRules(),'assistant.adapt':q=>{asked++;assert.deepEqual(q,{generation:up.generation});state={...state,revision:9,adapt:'sent'};return state}}})
+ const p=await mount(panel,{host:h,panelId:'control'})
+ try{
+  assert.ok(p.find({text:'未通过：发送和答复'}));assert.equal(asked,0)
+  await p.press({text:'开始适配'});assert.equal(asked,1);assert.ok(p.find({text:'已提交，处理中'}));assert.equal(p.findAll({text:'开始适配'}).length,0)
+ }finally{await p.unmount()}
+ for(const patch of [{host:'tested',adapt:'idle'},{host:'other',adapt:'off'}] as Partial<Snapshot>[]){
+  const x=await mount(panel,{host:mockHost({requests:{'assistant.state':()=>({...up,orca:'99.0.2',...patch}),'assistant.rules':()=>sampleRules()}}),panelId:'control'})
+  try{assert.equal(x.findAll({text:/开始适配/}).length,0)}finally{await x.unmount()}
+ }
+})

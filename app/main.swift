@@ -228,7 +228,7 @@ final class WebAssistant: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var checkForOpen: Int?
     private func receive(_ line: String) {
         guard phase != .stopping, !quitting else { return }
-        if line.hasPrefix("FAIL ") { fail(String(line.dropFirst(5))); return }
+        if line.hasPrefix("FAIL ") { fail(String(line.dropFirst(5).prefix { $0 != " " })); return }
         if phase == .starting && line == "READY \(install.port)" {
             guard child?.canServe == true else { return }
             phase = .listening

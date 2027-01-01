@@ -106,11 +106,12 @@ export function verifyOrigin(folder,notify=()=>{}) {
     if(facts.exec===helperExec)checkSignature(helper,'com.stablyai.orca.helper',run)
     // Read only after the signature holds, so the number comes from Orca itself.
     const desktop=run('/usr/bin/plutil',['-extract','CFBundleShortVersionString','raw',contents+'/Info.plist'])
-    if(hostKind(desktop)==='other'){notify(pendingText(desktop),desktop);return null}
+    const unsupported=hostKind(desktop)==='other'
+    if(unsupported)notify(pendingText(desktop),desktop)
     stage='本地插件内容和权限'
     assert(inspected(JSON.parse(run(cli,['plugin','inspect',folder,'--json'])),folder))
     const valid=()=>process.ppid===owner&&process.connected===true&&currentInstall(folder,uid)
     assert(valid())
-    return {home,profile,user,env,owner,valid,desktop}
+    return {home,profile,user,env,owner,valid,desktop,unsupported}
   }catch{notify('未接入，未通过'+stage+'核验。请保留原助手。');return null}
 }

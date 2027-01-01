@@ -5,18 +5,22 @@ import {problem,reserveDirectory,startChild} from './channel.mjs'
 import {verifyBundle,runFile,desktopHealth,anonymousHello} from './probes.mjs'
 import {external,loopback} from './contract.mjs'
 import {rulebook} from './rulebook.mjs'
+import {desk} from './adapt.mjs'
 
 import {verifyOrigin,cli} from './identity.mjs'
 const node='/opt/homebrew/opt/node@22/bin/node'
 const label='__OWA_LAUNCH_LABEL__'
 const folder=path.resolve(fileURLToPath(new URL('../',import.meta.url)))
 
-export function production(notify){
+export function production(notify,offer=()=>{}){
     const identity=verifyOrigin(folder,notify)
     if(!identity)return null
     const {home,user,env,profile,owner:parent,valid,desktop:hostVersion}=identity
     const shared=path.join(home,'Library/Application Support')
     const support=path.join(shared,'__OWA_STORAGE_LOCAL__')
+    // Needs the verified signature and install location, but not a supported version.
+    offer(desk({cli,env,profile,folder:path.join(shared,'__OWA_STORAGE_RECEIPTS__'),valid}))
+    if(identity.unsupported)return null
     const book=rulebook(path.join(shared,'__OWA_STORAGE_RECEIPTS__'))
     const bundle=path.join(home,'Applications/Orca 网页助手.app')
     return {
@@ -51,7 +55,8 @@ export function production(notify){
         if(!id)return 'offline'
         const cmd=await runFile('/bin/ps',['-p',id,'-o','command='],env,signal)
         if(!cmd.endsWith(' -I -B '+path.join(bundle,'Contents/Resources/Service/supervise.py')))return 'unknown'
-        return fs.readFileSync(f,'utf8')==='online'?'ready':'offline'
+        const state=fs.readFileSync(f,'utf8')
+        return state==='online'?'ready':state==='version'?'version':'offline'
       },
       probe:signal=>external?anonymousHello(external,signal):Promise.resolve('disabled'),
       // The host components API has no clipboard writer. The sole operation

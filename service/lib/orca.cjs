@@ -41,7 +41,7 @@ class LocalOrca{
   const r=d?.runtime;
   if(d?.target?.kind!=='local'||!d.app?.running||d.app.desktopWindowStatus!=='available'||!r?.reachable||!r.runtimeId||r.state!=='ready')throw offline();
   const kind=compat.kind(r.appVersion);
-  check(kind!=='other',503,'version',compat.pendingText(r.appVersion));
+  if(kind==='other')throw Object.assign(new Failure(503,'version',compat.pendingText(r.appVersion)),{why:'version'});
   const pin=r.runtimeId+'@'+d.app.pid;
   check(!this.#pin||this.#pin===pin,409,'runtime','Orca 已重新启动，请停止并重开本机聊天。');
   this.#pin=pin;this.runtime=r.runtimeId;this.#caps=new Set(r.capabilities);
@@ -53,6 +53,7 @@ class LocalOrca{
   catch(e){if(e.code!=='version'&&this.#trialRun===run)this.#trialRun=undefined;throw e}
  }
  notice(){return compat.notice(this.#trial)}
+ issues(){return compat.issues(this.#trial)}
  // 新版本里定义对不上的写入方法保持停用。此时请求还没有离开网页助手。
  #allow(method,code){
   check(!this.#trial||this.#trial.writes.has(method),409,code,

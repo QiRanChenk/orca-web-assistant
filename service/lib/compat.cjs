@@ -15,6 +15,12 @@ function kind(v){
 }
 const shown=v=>parts(v)?v:'其他版本';
 const pendingText=v=>'Orca 已更新到 '+shown(v)+'，网页助手待适配。';
+// 对外只给固定代号，不带原始报错。
+const FAILS=Object.freeze({version:'version',signature:'signature','shared modules':'modules','refused read':'read','bots.roster':'roster','bots.list':'bots',
+ 'bots.chats':'chats','bots.items.list':'items','bots.items.show':'item','agentSession.history':'history','agentSession.options':'options'});
+const CLOSED=Object.freeze({'agent.send':'send','bots.session.start':'new','agentSession.setOption':'model','agentSession.conversationCommand':'command'});
+const failure=e=>e?.code==='version'?Object.hasOwn(FAILS,e.why)?FAILS[e.why]:'fields':'';
+const issues=r=>r?r.closed.map(k=>CLOSED[k]).join(',')||'none':'none';
 const refuse=(v,why)=>Object.assign(new Failure(503,'version',pendingText(v)),{why});
 
 // 写入方法在 Orca 主程序里的定义，以及收件回执的结构。去掉压缩产生的短变量名后取摘要。
@@ -155,4 +161,4 @@ function notice(r){
   .map(k=>({'agent.send':'发送和答复','bots.session.start':'新建对话','agentSession.setOption':'切换模型','agentSession.conversationCommand':'清空和压缩'})[k]);
  return 'Orca '+shown(r.version)+' 是新版本，网页助手未完整验证。'+(names.length?names.join('、')+'已停用，请在 Orca 里操作。':'');
 }
-module.exports={TESTED,WRITES,RECEIPT,HELPERS,kind,pendingText,definitions,writable,helpers,signature,reads,inspect,notice,plain};
+module.exports={failure,issues,TESTED,WRITES,RECEIPT,HELPERS,kind,pendingText,definitions,writable,helpers,signature,reads,inspect,notice,plain};

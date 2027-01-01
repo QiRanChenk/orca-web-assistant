@@ -4,6 +4,7 @@ import {loopback,external,version,revision} from './contract.mjs'
 import {action,available,canControl,desktopText,edgeText,localText,relayText,wantsStop,type Snapshot} from './protocol'
 import {Rules,loadRules} from './rules'
 import {pendingText} from './host.mjs'
+import {issueText} from './adapt.mjs'
 
 const state=atom<Snapshot|null>(null)
 const retired=atom<string[]>([])
@@ -41,6 +42,28 @@ async function run(kind:'refresh'|'control'|'copy'){
  }catch{
   set(feedback,kind==='copy'?'无法复制，请手动复制外网地址。':'操作未确认，请重新检测后再试。')
  }finally{set(busy,false)}
+}
+async function adapt(){
+ const s=read(state)
+ if(read(busy)||!s)return
+ set(busy,true);set(feedback,'')
+ try{
+  const next=await plugin.request('assistant.adapt',{generation:s.generation});accept(next)
+  set(feedback,next.adapt==='sent'?'已提交，处理中。':adaptNote[next.adapt]??'')
+ }catch{set(feedback,'没有提交。请确认 Orca 已就绪后再试。')}
+ finally{set(busy,false)}
+}
+const adaptNote:Partial<Record<Snapshot['adapt'],string>>={sending:'正在提交。',sent:'已提交，处理中。',
+ failed:'提交没有成功，请在 Orca 的自动化里检查后再试。',unknown:'提交结果不明，请先在 Orca 的自动化里核对，避免重复。',again:'之前提交过，仍未适配完成。需要时可以再提交一次。'}
+function Adapt({s}:{s:Snapshot}){
+ const done=s.adapt==='sent',sending=s.adapt==='sending'
+ return <Box background="card" border radius="md" padding="md" gap="sm">
+  <Row justify="between" wrap><Text weight="semibold">适配 Orca {s.orca}</Text>
+   {done||sending?<Badge tone="accent">{done?'已提交，处理中':'提交中'}</Badge>:null}</Row>
+  {s.issues.length?<Text size="sm" muted>{'未通过：'+s.issues.map(k=>issueText[k]??k).join('、')}</Text>:null}
+  <Text size="sm" muted>{adaptNote[s.adapt]??'提交后由你指定的助手处理。只发送版本号和未通过的项目，不含会话和登录信息。'}</Text>
+  {done||sending?null:<Row><Button icon="play" disabled={read(busy)} onPress={adapt}>{s.adapt==='idle'?'开始适配':'再次提交'}</Button></Row>}
+ </Box>
 }
 async function open(local:boolean){
  const s=read(state)
@@ -107,6 +130,7 @@ export default function Panel(){
     <Button variant="outline" icon={s&&wantsStop(s)?'pause':'play'} disabled={!s||!canControl(s)||pending} onPress={()=>run('control')}>{s?action(s):'启动本机'}</Button>
    </Row>}
   </Box>
+  {s&&s.adapt!=='off'&&s.host!=='tested'?<Adapt s={s}/>:null}
   {external?<Box background="card" border radius="md" padding="md" gap="sm">
    <Row justify="between" wrap>
     <Text weight="semibold">外网入口</Text>

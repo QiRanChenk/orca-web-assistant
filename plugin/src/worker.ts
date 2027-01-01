@@ -1,11 +1,13 @@
 import type {OrcaWorkerApi} from 'orca/worker'
 import {Controller,type Adapter} from './controller.mjs'
+import type {AdaptRecord,Desk} from './adapt.mjs'
 import {production} from './mac.mjs'
 import {summary,canControl,type Snapshot} from './protocol'
 
 const key='auto-local-v1'
+const requestKey='adapt-request-v1'
 const deny=()=>Object.assign(Error('操作已失效，请重新检测。'),{code:'invalid_params'})
-export function moduleFor(factory:(notify:(reason:string,host?:string)=>void)=>Adapter|null){
+export function moduleFor(factory:(notify:(reason:string,host?:string)=>void,offer:(desk:Desk|null)=>void)=>Adapter|null){
  let current:Controller|undefined
  async function activate(orca:OrcaWorkerApi){
   if(current)throw Error('Already running')
@@ -25,8 +27,10 @@ export function moduleFor(factory:(notify:(reason:string,host?:string)=>void)=>A
    }).catch(()=>orca.log('状态栏更新失败，请查看网页助手面板。'))
   }
   let host=''
-  const adapter=factory((reason,version)=>{host=version||host;orca.log(reason)})
-  const owner=new Controller(adapter,publish,host)
+  let desk:Desk|null=null
+  const adapter=factory((reason,version)=>{host=version||host;orca.log(reason)},d=>{desk=d})
+  const owner=new Controller(adapter,publish,host,{desk,store:{
+   get:()=>orca.storage.get(requestKey),set:(r:AdaptRecord)=>orca.storage.set(requestKey,{...r})}})
   current=owner
   let prior=Promise.resolve()
   function queue<T>(work:()=>Promise<T>){
@@ -66,6 +70,12 @@ export function moduleFor(factory:(notify:(reason:string,host?:string)=>void)=>A
        input.generation!==owner.snapshot().generation)throw deny()
     return owner.copy()
    }))
+   // 只有这台 Mac 上的面板能人工提交。网页服务和外网没有通到这里的入口。
+   orca.panels.handle('assistant.adapt',(input,ctx)=>queue(async()=>{
+    if(ctx?.panel?.contributionId!=='control'||!input||Object.keys(input).length!==1||
+       input.generation!==owner.snapshot().generation||owner.snapshot().adapt==='off')throw deny()
+    return owner.adapt('person')
+   }))
    orca.panels.handle('assistant.rules',()=>owner.rules())
    // 规则只能由这个面板里的操作修改。网页、聊天和助手输出都没有通到这里的入口。
    orca.panels.handle('assistant.rules.change',(input,ctx)=>queue(async()=>{
@@ -74,6 +84,7 @@ export function moduleFor(factory:(notify:(reason:string,host?:string)=>void)=>A
     return owner.changeRules(input.op)
    }))
    owner.boot(desired)
+   await owner.openHelp().catch(()=>orca.log('无法读取适配请求记录，不会自动提交。'))
    await render
   }catch(e){
    if(current===owner)current=undefined

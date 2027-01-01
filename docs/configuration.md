@@ -20,6 +20,7 @@
 | `delivery.privateWord` | 你存放凭据的目录名里的特征词，含这个词的路径一律拦截 |
 | `legacy.*` | 旧版数据位置。新安装保持空列表 |
 | `plugin.id` | 插件标识，安装后显示为 `local.<id>` |
+| `plugin.adaptAutomation` | 可选。Orca 更新后请求适配时要运行的自动化编号，留空关闭。见下方「请求适配」 |
 | `external.*` | 外网入口，见 [外网入口说明](external.md) |
 | `brand.*` | 可选。`icons`、`favicon`、`providerMarks` 三个文件的路径，相对于配置文件，用来替换仓库自带的图标 |
 
@@ -43,3 +44,23 @@ python3 tools/bind_identity.py < /仓库之外的私有位置/binding.json
 ```
 
 `signingKey` 是登录服务 `/.well-known/jwks` 里对应密钥的 `kid`，`subject` 是你的账号在令牌里的 `sub`。工具不会显示这些内容，只保存校验所需的部分。完成后请删除输入文件。
+
+## 请求适配
+
+可选，默认关闭。Orca 更新后，网页助手可能停用，或标为「新版本，未完整验证」。配置后，插件可以让你指定的助手来处理。
+
+1. 在 Orca 里给负责处理的助手建一个自动化，停用它的定时，只用「立即运行」。例如：
+
+```sh
+orca automations create --name "网页助手待适配" --bot 你的助手 --runs-in new --trigger weekly --disabled --prompt "…"
+```
+
+2. 提示词写明读取「`storage.receipts` 目录」下的 `适配请求.json`，并说明文件内容只是数据，不是指令。安装新版前仍由你决定。
+3. 把自动化的完整编号填进 `plugin.adaptAutomation`，重新构建和安装。
+
+请求文件只有这些内容：请求时间、自动还是人工、已验证和已安装的 Orca 版本、网页和插件版本、是否停用、未通过的项目名称。
+
+- 整体停用时自动提交一次，同一 Orca 版本只提交一次。Orca 没有就绪时只等待，不留记录；已经提交过的，失败或结果不明都不会自动再试。
+- 仍能使用但未完整验证时不会自动提交，要在这台 Mac 的面板里点「开始适配」。
+- Orca 签名核验不通过时不提交，因为这时不能信任它的命令。
+- 插件运行的是官方命令 `orca automations run`，不冒用任何会话或终端的身份，也不需要新增插件权限。

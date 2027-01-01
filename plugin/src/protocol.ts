@@ -1,4 +1,5 @@
 import type {HostKind} from './host.mjs'
+import type {AdaptState} from './adapt.mjs'
 export const localText={
   checking:'检测中',starting:'启动中',stopping:'停止中',online:'在线',held:'目录占用',paused:'已暂停',
   waiting:'等候桌面',busy:'端口占用',offline:'桌面离线',version:'待适配',binding:'绑定异常',
@@ -7,11 +8,11 @@ export const localText={
   unavailable:'未接入',retry:'恢复中',failed:'启动失败'
 }
 export const desktopText={unknown:'检测中',ready:'就绪',offline:'离线',window:'窗口不可用',version:'待适配'}
-export const relayText={unknown:'待核实',ready:'已连接',offline:'未连接',disabled:'未启用'}
+export const relayText={unknown:'待核实',ready:'已连接',offline:'未连接',version:'待适配',disabled:'未启用'}
 export const edgeText={unknown:'检测中',online:'可达',down:'不可达',invalid:'响应异常',version:'版本不符',disabled:'未启用'}
 export interface Snapshot{
  generation:string;epoch:number;revision:number;desired:boolean;owned:boolean;edgeAt:number
- orca:string;host:HostKind
+ orca:string;host:HostKind;issues:string[];adapt:AdaptState
  local:keyof typeof localText;desktop:keyof typeof desktopText;relay:keyof typeof relayText;edge:keyof typeof edgeText
 }
 export type RuleList='words'|'starts'|'endings'
@@ -57,6 +58,7 @@ declare module 'orca' {
   'assistant.state':{output:Snapshot}
   'assistant.refresh':{output:Snapshot}
   'assistant.control':{input:{run:boolean;generation:string;epoch:number};output:Snapshot}
+  'assistant.adapt':{input:{generation:string};output:Snapshot}
   'assistant.copy':{input:{generation:string};output:boolean}
   'assistant.rules':{output:RulesView}
   'assistant.rules.change':{input:{generation:string;op:RuleOp};output:RuleReply}

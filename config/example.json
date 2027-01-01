@@ -34,7 +34,8 @@
     "versions": []
   },
   "plugin": {
-    "id": "web-assistant"
+    "id": "web-assistant",
+    "adaptAutomation": ""
   },
   "external": {
     "enabled": false,

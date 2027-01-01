@@ -140,6 +140,9 @@ class Site:
         require(len(set(self.assistants)) == len(ROLES), 'assistants 的名称不能重复')
         self.plugin_id = _text(c['plugin']['id'], 'plugin.id')
         require(re.fullmatch(r'[a-z][a-z0-9-]{1,60}', self.plugin_id), 'plugin.id 格式错误')
+        self.adapt = c['plugin'].get('adaptAutomation', '')
+        require(self.adapt == '' or isinstance(self.adapt, str) and re.fullmatch(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', self.adapt),
+                'plugin.adaptAutomation 应为自动化的完整编号，或留空')
         e = c['external']
         require(type(e['enabled']) is bool, 'external.enabled 应为 true 或 false')
         self.external = e['enabled']
@@ -177,7 +180,7 @@ class Site:
             require(re.fullmatch(r'(?:\d{1,3}\.){3}\d{1,3}', r[k]), 'external.relay.' + k + ' 应为 IPv4 地址')
         return {
             'VERSION': m['version'], 'REVISION': str(int(m['revision'])), 'PLUGIN_VERSION': m['plugin'], 'ORCA_VERSION': m['orca'],
-            'PORT': str(self.port), 'PLUGIN_ID': self.plugin_id, 'LAUNCH_LABEL': self.label,
+            'PORT': str(self.port), 'PLUGIN_ID': self.plugin_id, 'ADAPT_AUTOMATION': self.adapt, 'LAUNCH_LABEL': self.label,
             **{'STORAGE_' + k.upper(): v for k, v in self.storage.items()},
             'ISSUER': self.issuer, 'ORGANIZATION': _text(c['auth']['organization'], 'auth.organization'),
             'ASSISTANTS': _js_list(self.assistants),
