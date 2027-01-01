@@ -22,7 +22,7 @@
 ## 需要准备
 
 - Apple 芯片的 Mac，macOS 13 或更新版本，Xcode 命令行工具。
-- Orca 桌面 **1.4.328**，装在 `/Applications`。其他版本会拒绝连接。
+- Orca 桌面 **1.4.329**，装在 `/Applications`。其他版本会拒绝连接。
 - `brew install node@22`，Python 3.11 或更新版本。
 - 一个 [Casdoor](https://github.com/casdoor/casdoor) 统一登录服务。**本机网页也要通过它登录**，目前没有免登录或本地密码方式。
 
@@ -74,7 +74,7 @@ python3 -m venv .venv
 .venv/bin/python tests/run.py all            # 发布前跑一次全部
 ```
 
-测试需要本机装有 Orca 1.4.328 和 Google Chrome，因为要用 Orca 自带的解析模块核对格式。全部使用临时目录、合成会话和本机端口，不登录，不连接正在运行的 Orca，也不会发出消息。
+测试需要本机装有 Orca 1.4.329 和 Google Chrome，因为要用 Orca 自带的解析模块核对格式。全部使用临时目录、合成会话和本机端口，不登录，不连接正在运行的 Orca，也不会发出消息。
 
 ## 安全
 
@@ -86,7 +86,7 @@ python3 -m venv .venv
 
 ## 已知限制
 
-- 只适配 Orca 1.4.328。Orca 更新后需要先核对接口，再更新 `version.json`。
+- 只适配 Orca 1.4.329。Orca 更新后需要先核对接口，再更新 `version.json`。
 - 只支持 Casdoor。登录地址和令牌检查都按它的格式写定。
 - 固定六个助手角色，名称要与 Orca 里的完全一致。
 - 只支持一位使用者，界面只有中文。
